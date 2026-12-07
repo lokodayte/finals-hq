@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finals HQ</title>
+<meta name="description" content="Personal finals command center — study plan, practice exams, lessons, timer and progress.">
+<meta name="theme-color" content="#fff8ef">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="sidebar" aria-label="Main navigation">
+  <div class="brand"><span class="logo" aria-hidden="true">★</span><span class="brand-t">Finals HQ</span></div>
+  <nav class="nav">
+    <div class="nav-h">Today</div>
+    <a href="#/dashboard" data-r="dashboard"><span class="ni" aria-hidden="true">🌤️</span><span>Dashboard</span></a>
+    <a href="#/planner" data-r="planner"><span class="ni" aria-hidden="true">🗓️</span><span>Planner</span></a>
+    <a href="#/timer" data-r="timer"><span class="ni" aria-hidden="true">⏳</span><span>Focus timer</span></a>
+    <div class="nav-h">Subjects</div>
+    <a href="#/stats" data-r="stats"><span class="ni subj s-stats" aria-hidden="true">📊</span><span>Statistics</span></a>
+    <a href="#/prog" data-r="prog"><span class="ni subj s-prog" aria-hidden="true">🐍</span><span>Programming</span></a>
+    <a href="#/project" data-r="project"><span class="ni subj s-project" aria-hidden="true">🛒</span><span>Exchange project</span></a>
+    <a href="#/phil" data-r="phil"><span class="ni subj s-phil" aria-hidden="true">🦉</span><span>Philosophy Exam III</span></a>
+    <a href="#/paper" data-r="paper"><span class="ni subj s-paper" aria-hidden="true">✍️</span><span>Philosophy paper</span></a>
+    <a href="#/business" data-r="business"><span class="ni subj s-bus" aria-hidden="true">🎤</span><span>Business pitch</span></a>
+    <div class="nav-h">Practice</div>
+    <a href="#/library" data-r="library"><span class="ni" aria-hidden="true">📚</span><span>Library</span></a>
+    <a href="#/exams" data-r="exams"><span class="ni" aria-hidden="true">🎯</span><span>Exam center</span></a>
+    <a href="#/mistakes" data-r="mistakes"><span class="ni" aria-hidden="true">🔁</span><span>Mistakes</span></a>
+    <a href="#/flashcards" data-r="flashcards"><span class="ni" aria-hidden="true">🃏</span><span>Flashcards</span></a>
+    <a href="#/analytics" data-r="analytics"><span class="ni" aria-hidden="true">🌱</span><span>Analytics</span></a>
+    <a href="#/settings" data-r="settings"><span class="ni" aria-hidden="true">🎨</span><span>Settings & data</span></a>
+  </nav>
+  <div class="side-foot muted small">Saved in this browser only. Export in Settings to move to iPad.</div>
+</aside>
+<div class="wrap">
+  <header class="topbar">
+    <button class="icon-btn" id="navToggle" aria-label="Toggle sidebar" title="Toggle sidebar ( [ )">☰</button>
+    <div class="search">
+      <input id="gsearch" type="search" placeholder="Search concepts, formulas, questions…  ( / )" aria-label="Search everything" autocomplete="off">
+      <div id="gresults" class="search-results" hidden></div>
+    </div>
+    <a href="#/timer" class="mini-timer" id="miniTimer" hidden></a>
+    <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Dark / light">◐</button>
+    <button class="icon-btn" id="helpBtn" aria-label="Keyboard shortcuts" title="Shortcuts ( ? )">?</button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<noscript><p style="padding:2rem">Finals HQ needs JavaScript enabled.</p></noscript>
+
+<script src="js/content/plan.js"></script>
+<script src="js/content/stats_questions.js"></script>
+<script src="js/content/stats_lessons.js"></script>
+<script src="js/content/python_questions.js"></script>
+<script src="js/content/python_lessons.js"></script>
+<script src="js/content/project.js"></script>
+<script src="js/content/project_assets.js"></script>
+<script src="js/content/philosophy.js"></script>
+<script src="js/content/phil_visual.js"></script>
+<script src="js/content/phil_glossary.js"></script>
+<script src="js/content/phil_vocab.js"></script>
+<script src="js/content/phil_lessons_1.js"></script>
+<script src="js/content/phil_lessons_2.js"></script>
+<script src="js/content/phil_lessons_3.js"></script>
+<script src="js/content/phil_compare.js"></script>
+<script src="js/content/phil_register.js"></script>
+<script src="js/content/business.js"></script>
+<script src="js/statmath.js"></script>
+<script src="js/math.js"></script>
+<script src="js/core.js"></script>
+<script src="js/gloss.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/philstate.js"></script>
+<script src="js/components.js"></script>
+<script src="js/views/start.js"></script>
+<script src="js/views/dashboard.js"></script>
+<script src="js/views/planner.js"></script>
+<script src="js/views/library.js"></script>
+<script src="js/views/stats.js"></script>
+<script src="js/views/prog.js"></script>
+<script src="js/views/project.js"></script>
+<script src="js/views/phil.js"></script>
+<script src="js/views/phil_learn.js"></script>
+<script src="js/views/paper.js"></script>
+<script src="js/views/business.js"></script>
+<script src="js/views/exams.js"></script>
+<script src="js/views/practice.js"></script>
+<script src="js/views/analytics.js"></script>
+<script src="js/views/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
