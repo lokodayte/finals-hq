@@ -29,6 +29,7 @@
     if (!p.g || typeof p.g !== "object") p.g = G.defaults();
     var d = G.defaults(); Object.keys(d).forEach(function (k) { if (p.g[k] === undefined) p.g[k] = d[k]; });
     if (S.settings.philRu === undefined) S.settings.philRu = true;
+    if (F.X3) F.X3.migrate(p);
     // the old default note stated "Not cumulative" as fact; update it only if the user never edited it
     (S.deadlines || []).forEach(function (d) { if (d.id === "phil-exam" && d.note === "Syllabus lists Exam III on 12/9; class meets 3:30–4:45. Not cumulative. One index card (front & back) allowed.") d.note = "Syllabus lists Exam III on 12/9; class meets 3:30–4:45. Probably covers only the material since Exam II — inferred, not confirmed by the professor. One index card (front & back) allowed."; });
   };

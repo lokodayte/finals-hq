@@ -2,8 +2,15 @@
   var F = FHQ, U = F.u, E = F.E;
   var TABS = [["start", "Today"], ["learn", "Topics"], ["review", "Review"], ["defs", "Words"], ["compare", "Compare"], ["practice", "Practice"], ["howto", "How to answer"], ["essay", "Essay"], ["card", "Index card"], ["scope", "What’s on it"]];
   F.views.phil = function (el, q) {
+    // Exam III preparation system is the default; the older tools stay reachable under "Older study tools"
+    if (F.X3 && F.X3.isTab(q.tab)) {
+      var dd = F.P.deadline("phil-exam");
+      el.innerHTML = '<div class="x-head"><h1>' + F.ui.badge("phil") + ' Philosophy — Exam III prep</h1><span class="small muted">' + (dd && dd.date ? U.esc(U.dayName(dd.date, true)) + " · " + U.fmt12(dd.time) + " · in " + U.esc(U.countdown(U.deadlineDate(dd))) : "") + '</span></div>' + F.ui.tabs(F.X3.TABS, q.tab || "x-dash", "#/phil") + '<div id="phBody"></div><p class="tiny muted x-old">Scope = your professor’s “Potential Topics for Exam 3”. <a href="#/phil?tab=start">Older study tools (lessons, notes, practice tests — include material not on Exam III)</a></p>';
+      F.X3.render(el.querySelector("#phBody"), q);
+      return;
+    }
     var tab = q.tab || "start", d = F.P.deadline("phil-exam");
-    el.innerHTML = '<div class="page-h"><div><h1>' + F.ui.badge("phil") + ' Philosophy — Exam III</h1><div class="muted small">' + (d && d.date ? U.dayName(d.date, true) + " · " + U.fmt12(d.time) + " · " + U.esc(d.place) + " · " + U.countdown(U.deadlineDate(d)) : "") + ' · scope inferred (not confirmed)</div></div><div class="row"><a class="btn primary" href="#/exams?subject=phil">Practice tests</a><a class="btn" href="#/flashcards?subject=phil">Flashcards</a></div></div>' + F.ui.tabs(TABS, tab, "#/phil") + '<div id="phBody"></div>';
+    el.innerHTML = '<div class="page-h"><div><h1>' + F.ui.badge("phil") + ' Philosophy — Exam III</h1><div class="muted small">' + (d && d.date ? U.dayName(d.date, true) + " · " + U.fmt12(d.time) + " · " + U.esc(d.place) + " · " + U.countdown(U.deadlineDate(d)) : "") + ' · scope inferred (not confirmed)</div></div><div class="row"><a class="btn primary" href="#/exams?subject=phil">Practice tests</a><a class="btn" href="#/flashcards?subject=phil">Flashcards</a></div></div>' + '<div class="notice info small">These are the older study tools. They include material that is <strong>not</strong> on the Exam III topic list. <a href="#/phil?tab=x-dash">← Back to Exam III prep</a></div>' + F.ui.tabs(TABS, tab, "#/phil") + '<div id="phBody"></div>';
     var b = el.querySelector("#phBody");
     if (tab === "defs") return defs(b, q);
     if (tab === "learn" && q.t && q.m !== "notes") { if (q.m === "review") F.PL.review(b, q); else F.PL.guide(b, q); return; }
