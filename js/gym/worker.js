@@ -2,7 +2,7 @@
    The page can terminate this worker at any time (Stop button / watchdog) without freezing.
    Paths are relative to this file, so the app works under any sub-path (e.g. /finals-hq/). */
 var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
-var py = null, booting = null;
+var py = null, booting = null, Q = self.location.search; // same ?v= tag as this file, so caches never mix versions
 
 function progress(stage, text) { postMessage({type: "progress", stage: stage, text: text}); }
 
@@ -13,8 +13,8 @@ async function boot() {
   py = await loadPyodide({indexURL: PYODIDE_URL});
   progress(3, "Loading the grader and the Marist Exchange code…");
   var res = await Promise.all([
-    fetch("../../py/gym_harness.py", {cache: "no-cache"}).then(function (r) { if (!r.ok) throw new Error("gym_harness.py: HTTP " + r.status); return r.text(); }),
-    fetch("../../py/marist_exchange_baseline_code.py", {cache: "no-cache"}).then(function (r) { if (!r.ok) throw new Error("baseline code: HTTP " + r.status); return r.text(); })
+    fetch("../../py/gym_harness.py" + Q, {cache: "no-cache"}).then(function (r) { if (!r.ok) throw new Error("gym_harness.py: HTTP " + r.status); return r.text(); }),
+    fetch("../../py/marist_exchange_baseline_code.py" + Q, {cache: "no-cache"}).then(function (r) { if (!r.ok) throw new Error("baseline code: HTTP " + r.status); return r.text(); })
   ]);
   py.FS.mkdirTree("/fhq");
   py.FS.writeFile("/fhq/gym_harness.py", res[0]);
