@@ -102,21 +102,49 @@ window.FHQ = window.FHQ || {};
   var KEY = "finalsHQ.v1";
   function fresh() {
     return {
-      v: 1, created: Date.now(),
-      settings: {theme: "light", sidebar: true, sound: true, dailyCap: 300, dayStart: "08:00", dayEnd: "22:00", statsTablesInSim: "ask", wpm: 150, newCardsPerDay: 25, philRu: true},
+      v: DATA_VERSION, created: Date.now(),
+      settings: {theme: "light", sidebar: true, sound: true, dailyCap: 300, dayStart: "08:00", dayEnd: "22:00", statsTablesInSim: "ask", newCardsPerDay: 25},
       deadlines: JSON.parse(JSON.stringify(F.defaultDeadlines)),
       commitments: JSON.parse(JSON.stringify(F.defaultCommitments)),
       protected: JSON.parse(JSON.stringify(F.defaultProtected)),
       tasks: JSON.parse(JSON.stringify(F.defaultTasks)),
       attempts: [], examHistory: [], activeExam: null,
       mistakes: {}, cards: {}, customCards: [], sessions: [], timer: null,
-      project: {tasks: F.project.defaultTasks.map(function (t, i) { return {id: "pt" + i, t: t.t, est: t.est, done: false}; }), bugs: [], notes: "", checks: {}, explainSelf: {}},
-      paper: {prompt: "", reqs: "", wordMin: "", wordMax: "", citation: "", thesis: {claim: "", because: "", although: ""}, premises: ["", "", ""], conclusion: "", objections: [], outline: "", sources: [], draft: "", notes: "", checks: {}, submitted: false},
-      business: {rehearsals: [], notes: "", checks: {}, slideDone: {}},
-      phil: {card: {front: "", back: ""}, scopeOut: {}, cardItems: [], cardSize: {preset: "3x5", w: 5, h: 3, unit: "in"}, g: null},
+      gym: null, archived: null,
       starred: {}, notes: {}, log: [], semesterDone: false
     };
   }
+  /* ---------- versioned migration (never deletes data) ----------
+     v1 → v2: Philosophy, the philosophy paper, the business presentation and the Exchange project were removed.
+     Their saved workspaces (S.phil, S.paper, S.business, S.project) stay in storage untouched; their tasks and
+     deadlines are moved to S.archived so the planner no longer schedules them. Old Programming plan tasks that
+     pointed to the removed MCQ pages are re-pointed to the Coding Gym. Statistics data is not touched. */
+  var DATA_VERSION = 2;
+  function migrate(S) {
+    var v = +S.v || 1;
+    if (v < 2) {
+      var gone = F.removedSubjects || ["project", "phil", "paper", "bus"];
+      S.archived = S.archived || {at: new Date().toISOString(), fromVersion: v, tasks: [], deadlines: []};
+      S.tasks = (S.tasks || []).filter(function (t) { if (gone.indexOf(t.subject) >= 0) { S.archived.tasks.push(t); return false; } return true; });
+      S.deadlines = (S.deadlines || []).filter(function (d) { if (gone.indexOf(d.subject) >= 0) { S.archived.deadlines.push(d); return false; } return true; });
+      var today = U.today(), have = {};
+      S.tasks.forEach(function (t) { have[t.id] = true; });
+      S.tasks = S.tasks.filter(function (t) {
+        if (t.subject !== "prog" || t.origin !== "plan") return true;
+        if (t.done) { if (/^#\/(exams|prog|project)/.test(t.link || "")) t.link = "#/prog"; return true; }
+        S.archived.tasks.push(t); return false; // unfinished old MCQ-based programming tasks are replaced below
+      });
+      (F.defaultTasks || []).forEach(function (t) {
+        if (t.subject === "prog" && /^Coding Gym|^Programming exam day/.test(t.title) && !have[t.id + "-gym"] && (!t.date || t.date >= today)) {
+          var c = JSON.parse(JSON.stringify(t)); c.id = t.id + "-gym"; S.tasks.push(c);
+        }
+      });
+      if (S.activeExam && gone.concat(["prog"]).indexOf(S.activeExam.subject) >= 0) { S.archived.activeExam = S.activeExam; S.activeExam = null; }
+      if (S.timer && gone.indexOf(S.timer.subject) >= 0) S.timer.subject = "general";
+      S.v = 2;
+    }
+  }
+
   var S = null;
   F.store = {
     load: function () {
@@ -125,23 +153,29 @@ window.FHQ = window.FHQ || {};
       var base = fresh(); // add missing keys from newer versions
       Object.keys(base).forEach(function (k) { if (S[k] === undefined) S[k] = base[k]; });
       Object.keys(base.settings).forEach(function (k) { if (S.settings[k] === undefined) S.settings[k] = base.settings[k]; });
-      // nested defaults for older backups (top-level filling alone misses keys inside existing objects)
-      if (!S.phil || typeof S.phil !== "object") S.phil = base.phil;
-      Object.keys(base.phil).forEach(function (k) { if (S.phil[k] === undefined) S.phil[k] = base.phil[k]; });
-      if (F.philMigrate) F.philMigrate(S);
-      F.S = S; return S;
+      migrate(S);
+      F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); return S;
     },
     save: function () { try { localStorage.setItem(KEY, JSON.stringify(S)); F.store.lastSave = Date.now(); } catch (e) { F.ui.toast("Could not save (storage full?) — export a backup.", "bad"); } },
     exportJSON: function () { return JSON.stringify({app: "Finals HQ", exported: new Date().toISOString(), data: S}, null, 1); },
     importJSON: function (text) {
       var o = JSON.parse(text); var d = o && o.data ? o.data : o;
       if (!d || !d.settings || !d.tasks) throw new Error("This file is not a Finals HQ backup.");
-      localStorage.setItem(KEY, JSON.stringify(d)); F.store.load();
+      localStorage.setItem(KEY, JSON.stringify(d)); F.store.load(); F.store.save();
+    },
+    /* Programming (Coding Gym) progress only: export / import / reset without touching anything else. */
+    exportGym: function () { return JSON.stringify({app: "Finals HQ", kind: "coding-gym-progress", version: (F.S.gym && F.S.gym.v) || 1, exported: new Date().toISOString(), gym: F.S.gym}, null, 1); },
+    importGym: function (text) {
+      var o; try { o = JSON.parse(text); } catch (e) { throw new Error("This file is not valid JSON."); }
+      var g = o && o.kind === "coding-gym-progress" ? o.gym : (o && o.data && o.data.gym) || null;
+      if (!g || typeof g !== "object" || !g.ex || typeof g.ex !== "object" || !Array.isArray(g.log)) throw new Error("This file has no Coding Gym progress (expected a Finals HQ “coding-gym-progress” export or a full backup).");
+      F.S.gym = g; if (F.G && F.G.ensure) F.G.ensure(F.S); F.store.save();
     },
     resetSubject: function (sub) {
       var b = fresh();
-      if (sub === "all") { S = b; F.S = S; if (F.philMigrate) F.philMigrate(S); F.store.save(); return; }
-      var qsub = {stats: "stats", prog: "prog", phil: "phil"}[sub];
+      if (sub === "all") { S = b; F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); F.store.save(); return; }
+      if (sub === "prog") { S.gym = null; if (F.G && F.G.ensure) F.G.ensure(S); F.store.save(); return; }
+      var qsub = {stats: "stats"}[sub];
       if (qsub) {
         S.attempts = S.attempts.filter(function (a) { return a.subject !== qsub; });
         S.examHistory = S.examHistory.filter(function (e) { return e.subject !== qsub; });
@@ -149,10 +183,6 @@ window.FHQ = window.FHQ || {};
         Object.keys(S.cards).forEach(function (k) { if (k.indexOf(qsub === "stats" ? "sc-" : qsub === "prog" ? "pc-" : "pf-") === 0) delete S.cards[k]; });
         if (S.activeExam && S.activeExam.subject === qsub) S.activeExam = null;
       }
-      if (sub === "project") S.project = b.project;
-      if (sub === "paper") S.paper = b.paper;
-      if (sub === "bus") S.business = b.business;
-      if (sub === "phil") { S.phil = b.phil; if (F.philMigrate) F.philMigrate(S); }
       if (sub === "timer") { S.sessions = []; S.timer = null; }
       if (sub === "plan") { S.tasks = b.tasks; S.deadlines = b.deadlines; S.commitments = b.commitments; S.protected = b.protected; }
       F.store.save();
@@ -230,11 +260,7 @@ window.FHQ = window.FHQ || {};
     planner: ["🗓️", "One block at a time — the plan does the worrying for you."],
     timer: ["⏳", "Just start 25 minutes. Momentum does the rest."],
     stats: ["📊", "Every test is the same four steps. You can learn this."],
-    prog: ["🐍", "Read it, trace it, run it — code makes sense line by line."],
-    project: ["🛒", "Understand each function and you can explain all of it."],
-    phil: ["🦉", "Know the argument, the objection and the reply."],
-    paper: ["✍️", "A clear thesis and one strong objection — that's the paper."],
-    business: ["🎤", "Say it out loud. Every rehearsal makes it smoother."],
+    prog: ["🐍", "Write it, run it, fix it. Every passing test is real progress."],
     library: ["📚", "Everything you need to learn, in one place."],
     exams: ["🎯", "Practise under pressure now so the real one feels familiar."],
     mistakes: ["🔁", "Every mistake here is a point you’ll win back."],
@@ -252,7 +278,7 @@ window.FHQ = window.FHQ || {};
     var box = document.createElement("div"); h1.parentNode.insertBefore(top, h1); box.appendChild(h1);
     var tg = document.createElement("div"); tg.className = "tagline"; tg.textContent = hx[1]; box.appendChild(tg);
     top.appendChild(ico); top.appendChild(box);
-    var dl = {stats: "stats-exam", prog: "prog-exam", phil: "phil-exam", paper: "paper", business: "bus-pres", project: "project"}[name], d = dl && F.P.deadline(dl);
+    var dl = {stats: "stats-exam", prog: "prog-exam"}[name], d = dl && F.P.deadline(dl);
     if (d) { var chip = document.createElement("div"); chip.className = "cheer"; chip.innerHTML = '<span class="chip">⏰ ' + (d.done ? "Done ✓" : d.date ? U.esc(U.dayName(d.date)) + (d.time ? " · " + U.fmt12(d.time) : "") + " · in " + U.countdown(U.deadlineDate(d)) : "Date not set yet") + "</span>"; box.appendChild(chip); }
   };
 

@@ -1,14 +1,12 @@
 (function () {
   var F = FHQ, U = F.u, E = F.E;
-  var SUBS = [["stats", "Statistics"], ["prog", "Programming"], ["phil", "Philosophy"]];
+  var SUBS = [["stats", "Statistics"]];
   var MODES = {diag: "Diagnostic", learn: "Learning", sim: "Exam simulation", weak: "Weakness", quick: "Quick review", final: "Final review", one: "Single question"};
   var TIMED = {sim: 1, quick: 1};
   var FEEDBACK = {learn: 1, weak: 1, final: 1, one: 1};
 
   function pool(sub) {
-    var L = E.subjQ[sub];
-    if (sub === "phil") L = L.filter(function (q) { return !F.S.phil.scopeOut[q.topic]; });
-    return L;
+    return E.subjQ[sub] || E.subjQ.stats;
   }
   function newSession(mode, sub, qids, title, minutes, extra) {
     var s = {id: U.uid("ex"), mode: mode, subject: sub, title: title, qids: qids, resp: {}, flags: {}, checked: {}, cur: 0, startedAt: Date.now(), minutes: minutes || 0, endAt: minutes ? Date.now() + minutes * 60000 : 0, extended: 0, submitted: false};
@@ -26,8 +24,7 @@
     }
     if (mode === "diag") {
       var byT = {}; P.forEach(function (x) { if (x.diff <= 2) (byT[x.topic] = byT[x.topic] || []).push(x); });
-      ids = []; Object.keys(byT).forEach(function (t) { ids = ids.concat(E.pick(byT[t], sub === "phil" ? 2 : 1).map(function (x) { return x.id; })); });
-      if (sub === "phil") ids = ids.filter(function (id) { return E.Q[id].kind === "mcq" || E.Q[id].kind === "tf"; });
+      ids = []; Object.keys(byT).forEach(function (t) { ids = ids.concat(E.pick(byT[t], 1).map(function (x) { return x.id; })); });
       return newSession("diag", sub, U.shuffle(ids), F.subjects[sub].name + " diagnostic");
     }
     if (mode === "learn") { var L = filt(P); ids = E.pick(L, Math.min(L.length, 15), {spreadTopics: !topics}).map(function (x) { return x.id; }); title = F.subjects[sub].name + " — learning" + (topics ? ": " + topics.map(function (t) { return E.topicName(sub, t); }).join(", ") : ""); return newSession("learn", sub, ids, title); }
@@ -57,6 +54,10 @@
 
   F.views.exams = function (el, q) {
     var S = F.S;
+    // Only Statistics uses the exam center now. Programming practice lives in the Coding Gym.
+    if (q.subject === "prog" || (q.exam && q.exam.indexOf("prog") === 0)) { history.replaceState(null, "", "#/prog"); return F.views.prog(el, {}); }
+    if (q.subject && q.subject !== "stats") q.subject = "stats";
+    if (S.activeExam && S.activeExam.subject !== "stats") { S.activeExam = null; F.store.save(); }
     if (q.start) {
       var act = S.activeExam;
       var go = function () {
@@ -98,7 +99,7 @@
     var simH = '<div class="card"><h2>Exam simulations (timed, answers hidden, auto-submit)</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Best</th><th>Last</th><th></th></tr></thead><tbody>' + exams.map(function (x) {
       var hs = S.examHistory.filter(function (hh) { return hh.examId === x.id && hh.score != null; }), best = hs.length ? Math.max.apply(null, hs.map(function (hh) { return hh.score; })) : null, last = hs.length ? hs[hs.length - 1].score : null;
       return "<tr><td><strong>" + ex(x.title) + '</strong><div class="tiny muted">' + ex(x.desc || "") + "</div></td><td>" + x.questions.length + "</td><td>" + x.minutes + " min</td><td>" + U.pct(best) + "</td><td>" + U.pct(last) + '</td><td><a class="btn sm primary" href="#/exams?start=sim&exam=' + x.id + '">Start</a></td></tr>';
-    }).join("") + '</tbody></table></div><p class="tiny muted">' + (sub === "stats" ? "Times are editable estimates — your calendar shows the real exam as 8:00–9:00 AM. " : sub === "prog" ? "Calendar shows the real exam as 1:00–2:00 PM. Coding questions: run tests with real Python if available, otherwise self-assess with the rubric. " : "Written answers are self-assessed after submitting. ") + "You can choose a one-time +10-minute practice extension when time runs out (the result is marked “extended”).</p></div>";
+    }).join("") + '</tbody></table></div><p class="tiny muted">' + "Times are editable estimates — your calendar shows the real exam as 8:00–9:00 AM. " + "You can choose a one-time +10-minute practice extension when time runs out (the result is marked “extended”).</p></div>";
     var histH = '<div class="card"><h2>History</h2>' + (hist.length ? '<table class="tbl"><thead><tr><th>Date</th><th>Session</th><th>Mode</th><th>Score</th><th></th></tr></thead><tbody>' + hist.slice(0, 25).map(function (x) { return "<tr><td>" + new Date(x.end).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "</td><td>" + ex(x.title) + (x.extended ? ' <span class="pill">extended</span>' : "") + "</td><td>" + MODES[x.mode] + "</td><td>" + (x.score == null ? "—" : U.pct(x.score)) + (x.pending ? ' <span class="tiny warn">' + x.pending + " to self-grade</span>" : "") + '</td><td><a class="btn sm" href="#/exams?result=' + x.id + '">Review</a></td></tr>'; }).join("") + "</tbody></table>" : '<p class="muted">No completed sessions yet.</p>') + "</div>";
 
     var nextSim = exams.filter(function (x) { return !S.examHistory.some(function (hh) { return hh.examId === x.id; }); })[0] || exams[0];
@@ -216,15 +217,15 @@
   }
 
   function results(el, rec) {
+    if (!rec || !rec.qids.every(function (id) { return E.Q[id]; })) { el.innerHTML = '<p>This result belongs to a subject that was removed (its record is kept in your saved data). <a href="#/exams">Back</a></p>'; return; }
     if (!rec.cheered && rec.score != null) { rec.cheered = true; F.store.save(); setTimeout(function () { if (rec.score >= 0.8) F.celebrate("Brilliant — " + Math.round(rec.score * 100) + "%! 🎉"); else F.ui.toast(rec.score >= 0.6 ? "Solid effort! Review the misses below and you’ll climb fast. 💪" : "Every question you got wrong is now in your Mistakes notebook — that’s how you improve. 🌱", "good"); }, 250); }
-    if (!rec) { el.innerHTML = '<p>Result not found. <a href="#/exams">Back</a></p>'; return; }
     var sub = rec.subject, mins = Math.round((rec.end - rec.start) / 60000);
     var h = '<div class="page-h"><div><h1>Results — ' + U.esc(rec.title) + '</h1><div class="muted small">' + MODES[rec.mode] + " · " + new Date(rec.end).toLocaleString() + " · " + mins + " min" + (rec.extended ? ' · <span class="warn">used +' + rec.extended + " min extension</span>" : "") + '</div></div><div class="row"><a class="btn" href="#/exams?subject=' + sub + '">Exam center</a><a class="btn primary" href="#/exams?start=weak&subject=' + sub + '">Practise mistakes</a></div></div>';
     h += '<div class="grid g3"><div class="card"><div class="small muted">Score</div><div class="ring-score">' + (rec.score == null ? "—" : Math.round(rec.score * 100) + "%") + "</div>" + (rec.pending ? '<div class="notice small">' + rec.pending + " written/code answer" + (rec.pending > 1 ? "s" : "") + " still need your self-assessment below. Unassessed answers count as 0 in the score until then.</div>" : "") + (rec.mode === "diag" ? '<p class="small muted">Diagnostic = 1 question per topic. It points to where to start; it can’t prove mastery.</p>' : "") + "</div>" +
       '<div class="card span2"><h3>By topic</h3><table class="tbl"><thead><tr><th>Topic</th><th>Questions</th><th>Score</th><th>Next step</th></tr></thead><tbody>' + Object.keys(rec.byTopic).map(function (t) {
         var o = rec.byTopic[t], sc = o.graded ? o.sum / o.graded : null, lv = sc == null ? "" : sc < 0.6 ? "relearn" : sc < 0.8 ? "targeted" : sc < 0.9 ? "review" : "maintain";
-        var lesson = (sub === "stats" ? F.statsLessons : sub === "prog" ? F.progLessons : []).filter(function (l) { return l.topics.indexOf(t) >= 0; })[0];
-        return "<tr><td>" + U.esc(E.topicName(sub, t)) + "</td><td>" + o.n + '</td><td class="lv-' + lv + '">' + U.pct(sc) + "</td><td class=\"small\">" + (sc == null ? "self-assess" : sc < 0.8 ? (lesson ? '<a href="#/library?lesson=' + lesson.id + '">lesson</a> → ' : sub === "phil" ? '<a href="#/phil?tab=learn&t=' + t + '">review thinker</a> → ' : "") + '<a href="#/exams?start=learn&subject=' + sub + "&topic=" + t + '">practice</a>' : "keep reviewing") + "</td></tr>";
+        var lesson = F.statsLessons.filter(function (l) { return l.topics.indexOf(t) >= 0; })[0];
+        return "<tr><td>" + U.esc(E.topicName(sub, t)) + "</td><td>" + o.n + '</td><td class="lv-' + lv + '">' + U.pct(sc) + "</td><td class=\"small\">" + (sc == null ? "self-assess" : sc < 0.8 ? (lesson ? '<a href="#/library?lesson=' + lesson.id + '">lesson</a> → ' : "") + '<a href="#/exams?start=learn&subject=' + sub + "&topic=" + t + '">practice</a>' : "keep reviewing") + "</td></tr>";
       }).join("") + "</tbody></table>" + (Object.keys(rec.byTopic).some(function (t) { return rec.byTopic[t].n < 5; }) ? '<p class="tiny muted">Topics with fewer than 5 answers overall are not classified as mastered.</p>' : "") + "</div></div>";
     h += '<div class="card" style="margin-top:.9rem"><div class="row between"><h2 style="margin:0">Review answers</h2><div class="row"><label class="chk small"><input type="checkbox" id="onlyWrong"> only incorrect / unassessed</label></div></div><div id="rv"></div></div>';
     el.innerHTML = h;

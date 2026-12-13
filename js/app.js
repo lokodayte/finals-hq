@@ -39,7 +39,7 @@
 
   // keyboard shortcuts
   var pendingG = false;
-  var GO = {d: "dashboard", p: "planner", l: "library", s: "stats", c: "prog", j: "project", h: "phil", w: "paper", b: "business", e: "exams", m: "mistakes", f: "flashcards", t: "timer", a: "analytics", x: "settings"};
+  var GO = {d: "dashboard", p: "planner", l: "library", s: "stats", c: "prog", e: "exams", m: "mistakes", f: "flashcards", t: "timer", a: "analytics", x: "settings"};
   document.addEventListener("keydown", function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.querySelector(".modal-bg")) return;
@@ -51,7 +51,7 @@
     else if (e.key === "n" && F.route.name === "planner") F.C.taskEditor(null);
   });
   function help() {
-    F.ui.modal("Keyboard shortcuts", '<table class="tbl"><tbody>' + [["/", "Search everything"], ["?", "This help"], ["[", "Collapse / expand sidebar"], ["g then d / p / t", "Dashboard / Planner / Timer"], ["g then s / c / j", "Statistics / Programming / Project"], ["g then h / w / b", "Philosophy / Paper / Business"], ["g then l / e / m / f", "Library / Exams / Mistakes / Flashcards"], ["g then a / x", "Analytics / Settings"], ["n (planner)", "New task"], ["← → / F (exams)", "Previous / next question, flag"], ["Space, 1–4 (flashcards)", "Flip; Again / Hard / Good / Easy"], ["Esc", "Close dialog / exit focus mode"]].map(function (r) { return "<tr><td><code>" + U.esc(r[0]) + "</code></td><td>" + U.esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table>");
+    F.ui.modal("Keyboard shortcuts", '<table class="tbl"><tbody>' + [["/", "Search everything"], ["?", "This help"], ["[", "Collapse / expand sidebar"], ["g then d / p / t", "Dashboard / Planner / Timer"], ["g then s / c", "Statistics / Programming (Coding Gym)"], ["Ctrl/⌘ + Enter (Coding Gym)", "Run code"], ["Ctrl/⌘ + Shift + Enter", "Submit (run all tests)"], ["Ctrl/⌘ + / (Coding Gym)", "Show / hide the reference panel"], ["g then l / e / m / f", "Library / Exams / Mistakes / Flashcards"], ["g then a / x", "Analytics / Settings"], ["n (planner)", "New task"], ["← → / F (exams)", "Previous / next question, flag"], ["Space, 1–4 (flashcards)", "Flip; Again / Hard / Good / Easy"], ["Esc", "Close dialog / exit focus mode"]].map(function (r) { return "<tr><td><code>" + U.esc(r[0]) + "</code></td><td>" + U.esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table>");
   }
 
   // timer: tick + top-bar mini timer
@@ -61,8 +61,14 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { F.T.tick(); miniUpd(); } });
   F.T.tick(); miniUpd();
 
-  window.addEventListener("hashchange", function () { F.render(); var w = document.querySelector(".wrap"); if (w) w.scrollTop = 0; });
-  window.addEventListener("storage", function (e) { if (e.key === "finalsHQ.v1") { F.store.load(); F.render(); } });
+  window.addEventListener("hashchange", function () { if (F.pendingSync) { F.pendingSync = false; F.store.load(); } F.render(); var w = document.querySelector(".wrap"); if (w) w.scrollTop = 0; });
+  /* another tab saved: reload + redraw, except in the middle of coding / an exam / the shell (that would wipe the
+     editor and results) — there the reload waits until you move to another page */
+  window.addEventListener("storage", function (e) {
+    if (e.key !== "finalsHQ.v1") return;
+    if (F.route.name === "prog" && /^(code|exam|shell)$/.test(F.route.q.v || "")) { F.pendingSync = true; return; }
+    F.store.load(); F.render();
+  });
   window.addEventListener("beforeunload", function () { F.store.save(); });
   F.render();
 

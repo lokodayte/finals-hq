@@ -3,8 +3,8 @@
   F.views.analytics = function (el) {
     var S = F.S, h = '<div class="page-h"><div><h1>Progress analytics</h1><div class="muted small">Readiness is evidence-based. Study time is shown separately and is never treated as proof of understanding.</div></div></div>';
     // readiness cards
-    h += '<div class="grid g3">' + ["stats", "prog", "phil"].map(function (sub) {
-      var r = E.readiness(sub), d = F.P.deadline({stats: "stats-exam", prog: "prog-exam", phil: "phil-exam"}[sub]);
+    h += '<div class="grid g3">' + ["stats"].map(function (sub) {
+      var r = E.readiness(sub), d = F.P.deadline({stats: "stats-exam"}[sub]);
       var x = '<div class="card s-' + sub + '" style="border-top:3px solid var(--c)"><div class="row between"><h2 style="margin:0">' + F.subjects[sub].name + "</h2>" + (d && d.date ? '<span class="small muted">' + U.countdown(U.deadlineDate(d)) + "</span>" : "") + '</div><div class="kpi">' + (r.score == null ? '<span class="muted" style="font-size:1.1rem">Not assessed yet</span>' : Math.round(r.score * 100) + "%") + "</div>";
       if (r.score == null) x += '<p class="small">Needs at least ' + r.need + " answered questions (have " + r.n + ") before a percentage is meaningful.</p>" + F.ui.bar(r.n / r.need);
       else {
@@ -15,7 +15,7 @@
     }).join("") + "</div>";
 
     // scores over time (line, ≤3 series, legend + direct labels)
-    var series = ["stats", "prog", "phil"].map(function (sub) { return {sub: sub, pts: S.examHistory.filter(function (e) { return e.subject === sub && e.score != null && (e.mode === "sim" || e.mode === "quick" || e.mode === "diag"); }).map(function (e) { return {t: e.end, v: e.score, title: e.title}; })}; }).filter(function (s) { return s.pts.length; });
+    var series = ["stats"].map(function (sub) { return {sub: sub, pts: S.examHistory.filter(function (e) { return e.subject === sub && e.score != null && (e.mode === "sim" || e.mode === "quick" || e.mode === "diag"); }).map(function (e) { return {t: e.end, v: e.score, title: e.title}; })}; }).filter(function (s) { return s.pts.length; });
     h += '<div class="grid g2" style="margin-top:.9rem"><div class="card"><h2>Practice exam scores over time</h2>' + (series.length ? lineChart(series) : '<p class="muted small">No completed diagnostics, quizzes or simulations yet.</p>') + "</div>";
     // daily study bars
     var days = []; for (var d = F.planWindow.start; d <= F.planWindow.end; d = U.addDays(d, 1)) days.push(d);
@@ -33,7 +33,7 @@
     h += '<div class="card" style="margin-top:.9rem"><h2>By subject</h2><table class="tbl"><thead><tr><th>Subject</th><th style="width:30%">Time studied</th><th>Tasks done</th><th>Remaining planned work</th></tr></thead><tbody>' + rows.map(function (r) { return "<tr><td>" + F.ui.badge(r.k) + " " + F.subjects[r.k].name + '</td><td><div class="row" style="flex-wrap:nowrap"><div style="flex:1">' + '<div class="bar"><i style="width:' + (r.min / maxMin * 100).toFixed(1) + '%;background:' + F.subjects[r.k].color + '"></i></div></div><span class="small" style="min-width:3.5rem;text-align:right">' + U.dur(r.min) + "</span></div></td><td>" + r.done + " / " + r.total + "</td><td>" + U.dur(r.rem) + "</td></tr>"; }).join("") + "</tbody></table></div>";
 
     // topic accuracy
-    h += '<div class="grid g3" style="margin-top:.9rem">' + ["stats", "prog", "phil"].map(function (sub) {
+    h += '<div class="grid g3" style="margin-top:.9rem">' + ["stats"].map(function (sub) {
       var ts = E.topicStats(sub);
       return '<div class="card"><h3>' + F.subjects[sub].name + ' — accuracy by topic</h3><table class="tbl small"><thead><tr><th>Topic</th><th>n</th><th>Recent</th></tr></thead><tbody>' + Object.keys(ts).map(function (k) { var o = ts[k]; return "<tr><td>" + U.esc(E.topicName(sub, k)) + "</td><td>" + o.n + '</td><td class="lv-' + o.level + '" title="' + E.levelLabel[o.level] + '">' + (o.n < E.MIN_TOPIC ? (o.n ? U.pct(o.acc) + "*" : "—") : U.pct(o.acc)) + "</td></tr>"; }).join("") + '</tbody></table><p class="tiny muted">* fewer than ' + E.MIN_TOPIC + " answers — not classified yet. Recent = last 10.</p></div>";
     }).join("") + "</div>";

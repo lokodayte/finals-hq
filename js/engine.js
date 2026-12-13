@@ -4,30 +4,15 @@
   var F = FHQ, U = F.u;
   var E = F.E = {};
 
-  /* ---------- registry ---------- */
+  /* ---------- registry (Statistics only; Programming practice lives in the Coding Gym, js/gym/) ---------- */
   E.Q = {};
-  E.subjQ = {stats: F.statsQuestions, prog: F.progQuestions, phil: F.philQuestions};
-  [F.statsQuestions, F.progQuestions, F.philQuestions].forEach(function (L) { L.forEach(function (q) { E.Q[q.id] = q; }); });
-  E.topics = {stats: F.statsTopics, prog: F.progTopics, phil: F.philTopics};
+  E.subjQ = {stats: F.statsQuestions};
+  F.statsQuestions.forEach(function (q) { E.Q[q.id] = q; });
+  E.topics = {stats: F.statsTopics};
   E.topicName = function (sub, t) { return (E.topics[sub] && E.topics[sub][t]) || t; };
-
-  // Philosophy practice tests built deterministically from the bank
-  (function () {
-    var orig = F.philQuestions.filter(function (q) { return !q.g; }); // guided/comparison questions are not added to the original tests
-    var objective = orig.filter(function (q) { return q.kind === "mcq" || q.kind === "tf"; });
-    var shorts = orig.filter(function (q) { return q.kind === "short"; });
-    var args = orig.filter(function (q) { return q.kind === "argument"; });
-    var essays = orig.filter(function (q) { return q.kind === "essay"; });
-    F.philExams = [0, 1, 2].map(function (k) {
-      var ids = objective.filter(function (_, i) { return i % 3 === k; }).map(function (q) { return q.id; });
-      ids = ids.concat(shorts.filter(function (_, i) { return i % 3 === k; }).map(function (q) { return q.id; }));
-      ids.push(args[k % args.length].id); ids.push(essays[k % essays.length].id);
-      return {id: "phil-ex" + (k + 1), title: "Philosophy Practice Test " + (k + 1), minutes: 75, desc: "Multiple choice + true/false, short answers, one argument analysis and one essay (self-graded with rubrics). 75 minutes = one class period (format per syllabus; length not confirmed).", questions: ids};
-    });
-  })();
-  E.exams = {stats: F.statsExams, prog: F.progExams, phil: F.philExams};
-  E.examById = function (id) { var all = F.statsExams.concat(F.progExams, F.philExams); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; };
-  E.subjectOfExam = function (id) { return id.indexOf("stats") === 0 ? "stats" : id.indexOf("prog") === 0 ? "prog" : "phil"; };
+  E.exams = {stats: F.statsExams};
+  E.examById = function (id) { for (var i = 0; i < F.statsExams.length; i++) if (F.statsExams[i].id === id) return F.statsExams[i]; return null; };
+  E.subjectOfExam = function () { return "stats"; };
 
   /* ---------- grading ---------- */
   E.parseNum = function (s) {
@@ -87,7 +72,7 @@
 
   /* ---------- attempts & mistakes ---------- */
   E.examDateFor = function (sub) {
-    var key = {stats: "stats-exam", prog: "prog-exam", phil: "phil-exam"}[sub];
+    var key = {stats: "stats-exam", prog: "prog-exam"}[sub];
     var d = F.S.deadlines.filter(function (x) { return x.id === key; })[0]; return d && d.date ? d.date : null;
   };
   function reviewSchedule(sub) {
@@ -130,7 +115,7 @@
   /* ---------- topic stats ---------- */
   E.MIN_TOPIC = 5; E.MIN_READY = 20;
   E.topicStats = function (sub) {
-    var out = {}; Object.keys(E.topics[sub]).forEach(function (t) { if (sub === "phil" && F.S.phil && F.S.phil.scopeOut[t]) return; out[t] = {topic: t, n: 0, recent: [], acc: null}; });
+    var out = {}; Object.keys(E.topics[sub] || {}).forEach(function (t) { out[t] = {topic: t, n: 0, recent: [], acc: null}; });
     F.S.attempts.forEach(function (a) { if (a.subject === sub && out[a.topic]) { out[a.topic].n++; out[a.topic].recent.push(a.score); } });
     Object.keys(out).forEach(function (t) {
       var o = out[t], r = o.recent.slice(-10);
@@ -180,12 +165,6 @@
     C.push({id: "sc-zstar", subject: "stats", topic: "ci-prop", front: "z* for 90%, 95%, 99% confidence", back: "1.645 · 1.96 · 2.576", src: "prof"});
     C.push({id: "sc-never-accept", subject: "stats", topic: "ht-decision", front: "p-value > α. What do you write?", back: "Fail to reject H₀ — there is NOT convincing evidence for Hₐ (in context). Never 'accept H₀'.", src: "prof"});
     C.push({id: "sc-cond-test", subject: "stats", topic: "ht-prop", front: "Large-counts condition: interval vs test?", back: "Interval: np̂ ≥ 10 and n(1 − p̂) ≥ 10.\nTest: np₀ ≥ 10 and n(1 − p₀) ≥ 10.", src: "prof"});
-    F.progLessons.forEach(function (l) { (l.definitions || []).forEach(function (d, i) { C.push({id: "pc-" + l.id + "-d" + i, subject: "prog", topic: l.topics[0], front: d[0], back: d[1], src: l.source}); }); });
-    F.pySyntax.forEach(function (g, gi) { g.items.forEach(function (it, i) { C.push({id: "pc-syn-" + gi + "-" + i, subject: "prog", topic: "basics", front: "Write: " + it[0] + " (" + g.group + ")", back: it[1], code: true, src: "supp"}); }); });
-    C.push({id: "pc-mem-idx", subject: "prog", topic: "exchange", front: "Members row indexes", back: "0 memberID · 1 name · 2 email · 3 hashed_pw · 4 role · 5 status", src: "prof"});
-    C.push({id: "pc-item-idx", subject: "prog", topic: "exchange", front: "Items row indexes (baseline)", back: "0 itemID · 1 name · 2 description · 3 price · 4 imageName · 5 sellerID · 6 status", src: "prof"});
-    F.philFlashcards.forEach(function (c) { C.push({id: c.id, subject: "phil", topic: c.topic, front: c.front, back: c.back, src: c.source}); });
-    F.business.slides.forEach(function (s) { C.push({id: "bc-" + s.n, subject: "bus", topic: "slides", front: "Slide " + s.n + ": " + s.title + " — key points?", back: s.bullets.join("\n"), src: "prof"}); });
     (F.S.customCards || []).forEach(function (c) { C.push({id: c.id, subject: c.subject, topic: "custom", front: c.front, back: c.back, custom: true, src: "custom"}); });
     return C;
   };
@@ -222,7 +201,7 @@
       .sort(function (a, b) { return U.deadlineDate(a) - U.deadlineDate(b); });
     var missed = F.P ? F.P.missed() : [];
     if (missed.length) add(0, "general", "Re-plan " + missed.length + " missed task" + (missed.length > 1 ? "s" : ""), "Unfinished tasks from earlier days are spread over the remaining days (not all dumped on tomorrow).", "#/planner?redistribute=1");
-    ["stats", "prog", "phil"].forEach(function (sub) {
+    ["stats"].forEach(function (sub) {
       var ex = exams.filter(function (d) { return d.subject === sub; })[0];
       var days = ex ? U.daysBetween(today, ex.date) : 99;
       var nAtt = S.attempts.filter(function (a) { return a.subject === sub; }).length;
@@ -231,10 +210,10 @@
       if (nAtt === 0 && (!ex || days >= 0)) add(urgency, sub, name + ": take the diagnostic", "No practice data yet — the diagnostic shows where to start.", "#/exams?start=diag&subject=" + sub);
       var weak = Object.keys(ts).map(function (t) { return ts[t]; }).filter(function (o) { return o.n >= E.MIN_TOPIC && o.acc < 0.8; }).sort(function (a, b) { return a.acc - b.acc; });
       weak.slice(0, 2).forEach(function (o) {
-        var lesson = sub === "stats" ? F.statsLessons.filter(function (l) { return l.topics.indexOf(o.topic) >= 0; })[0] : sub === "prog" ? F.progLessons.filter(function (l) { return l.topics.indexOf(o.topic) >= 0; })[0] : null;
+        var lesson = F.statsLessons.filter(function (l) { return l.topics.indexOf(o.topic) >= 0; })[0];
         var verb = o.acc < 0.6 ? "Relearn" : "Targeted practice";
         add(urgency, sub, verb + ": " + E.topicName(sub, o.topic) + " (" + Math.round(o.acc * 100) + "%)", (o.acc < 0.6 ? "Below 60% → short lesson, then new questions." : "60–79% → targeted exercises.") + (ex ? " Exam in " + days + " day" + (days === 1 ? "" : "s") + "." : ""),
-          lesson ? "#/library?lesson=" + lesson.id + "&then=" + o.topic : sub === "phil" ? "#/phil?tab=learn&t=" + o.topic : "#/exams?start=learn&subject=" + sub + "&topic=" + o.topic);
+          lesson ? "#/library?lesson=" + lesson.id + "&then=" + o.topic : "#/exams?start=learn&subject=" + sub + "&topic=" + o.topic);
       });
       var untested = Object.keys(ts).filter(function (t) { return ts[t].n === 0; });
       if (nAtt > 0 && untested.length && days <= 7) add(urgency + 1, sub, name + ": " + untested.length + " topic" + (untested.length > 1 ? "s" : "") + " never practised", "Coverage counts toward readiness: " + untested.slice(0, 4).map(function (t) { return E.topicName(sub, t); }).join(", ") + (untested.length > 4 ? "…" : ""), "#/exams?start=learn&subject=" + sub + "&topic=" + untested[0]);
@@ -251,8 +230,7 @@
     });
     var cd = E.dueCards().due.length;
     if (cd) add(3, "general", cd + " flashcard" + (cd > 1 ? "s" : "") + " due", "Active recall keeps formulas and terms fresh.", "#/flashcards");
-    var proj = S.project.tasks.filter(function (t) { return !t.done; }).length;
-    if (proj) add(2, "project", "Project: " + proj + " task" + (proj > 1 ? "s" : "") + " left", "Core features before testing; due date " + (S.deadlines.filter(function (d) { return d.id === "project"; })[0].date || "not set — set it in Settings"), "#/project");
+    if (F.G && F.G.recommend) F.G.recommend().forEach(function (r) { R.push(r); });
     R.sort(function (a, b) { return a.pri - b.pri; });
     return R;
   };

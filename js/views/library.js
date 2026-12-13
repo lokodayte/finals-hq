@@ -1,6 +1,6 @@
 (function () {
   var F = FHQ, U = F.u, E = F.E;
-  F.allLessons = function () { return F.statsLessons.concat(F.progLessons); };
+  F.allLessons = function () { return F.statsLessons; };
   F.lessonById = function (id) { return F.allLessons().filter(function (l) { return l.id === id; })[0]; };
 
   F.renderLesson = function (l) {
@@ -33,7 +33,7 @@
     }
     var sub = q.subject || "all";
     var h = '<div class="page-h"><div><h1>Knowledge library</h1><div class="muted small">Every topic: simple → detailed → definitions → formulas → worked examples → mistakes → strategy → summary. <span class="src prof">Course material</span> = from your professor’s files; <span class="src supp">Supplementary</span> = extra explanation, not confirmed as required.</div></div>' +
-      '<div class="row">' + [["all", "All"], ["stats", "Statistics"], ["prog", "Programming"], ["phil", "Philosophy"]].map(function (x) { return '<a class="btn sm ' + (sub === x[0] ? "on" : "") + '" href="#/library?subject=' + x[0] + '">' + x[1] + "</a>"; }).join("") + "</div></div>";
+      '<div class="row">' + [["all", "All"], ["stats", "Statistics"]].map(function (x) { return '<a class="btn sm ' + (sub === x[0] ? "on" : "") + '" href="#/library?subject=' + x[0] + '">' + x[1] + "</a>"; }).join("") + "</div></div>";
     function lessonList(list, title, s) {
       var ch = {}; list.forEach(function (l) { (ch[l.chapter] = ch[l.chapter] || []).push(l); });
       var ts = E.topicStats(s);
@@ -43,9 +43,7 @@
     }
     h += '<div class="grid g2">';
     if (sub === "all" || sub === "stats") h += lessonList(F.statsLessons, "Statistics — MATH 130", "stats");
-    if (sub === "all" || sub === "prog") h += lessonList(F.progLessons, "Programming — Python", "prog");
-    if (sub === "all" || sub === "phil") h += '<div class="card s-phil"><h2>' + F.ui.badge("phil") + " Philosophy — Exam III</h2>" + F.philThinkers.map(function (t) { return '<a class="sr-item" style="border-radius:8px" href="#/phil?tab=learn&t=' + t.id + '"><div class="row between"><strong>' + U.esc(t.name) + "</strong>" + F.ui.src(t.source) + '</div><div class="small muted">' + U.esc(t.oneLine) + "</div></a>"; }).join("") + "</div>";
-    if (sub === "all") h += '<div class="card"><h2>Also in the app</h2><ul><li><a href="#/stats?tab=formulas">Searchable formula sheet</a> · <a href="#/stats?tab=tables">z & t tables</a> · <a href="#/stats?tab=viz">distribution visualizer</a></li><li><a href="#/prog?tab=syntax">Python syntax sheet</a> · <a href="#/project?tab=code">Marist Exchange code walkthrough</a></li><li><a href="#/phil?tab=compare">Philosophy comparison tables</a></li><li><a href="#/business">Business slides & script</a></li></ul></div>';
+    if (sub === "all") h += '<div class="card"><h2>Also in the app</h2><ul><li><a href="#/stats?tab=formulas">Searchable formula sheet</a> · <a href="#/stats?tab=tables">z & t tables</a> · <a href="#/stats?tab=viz">distribution visualizer</a></li><li>Programming is practised by writing code: <a href="#/prog">Coding Gym</a> · <a href="#/prog?v=data">official reference sheet & data tables</a></li></ul></div>';
     el.innerHTML = h + "</div>";
   };
 
@@ -59,15 +57,9 @@
       (l.definitions || []).forEach(function (d) { add("Definition", d[0], d[1], "#/library?lesson=" + l.id, l.subject); });
       (l.formulas || []).forEach(function (f) { add("Formula", f.name, f.f.replace(/[⟪⟫{}]/g, "") + " — " + f.when, "#/stats?tab=formulas&q=" + encodeURIComponent(f.name), l.subject); });
     });
-    F.philThinkers.forEach(function (t) {
-      add("Philosophy", t.name, t.oneLine + " " + t.simple + " " + t.detailed, "#/phil?tab=learn&t=" + t.id, "phil");
-      t.terms.forEach(function (d) { add("Term", d[0], d[1] + " (" + t.name + ")", "#/phil?tab=learn&t=" + t.id, "phil"); });
-    });
-    [F.statsQuestions, F.progQuestions, F.philQuestions].forEach(function (L) { L.forEach(function (q) { add("Question", q.title, (q.stem || "") + " " + q.parts.map(function (p) { return (p.prompt || "") + " " + (p.code || ""); }).join(" "), "#/exams?start=one&q=" + q.id, q.subject); }); });
-    F.pySyntax.forEach(function (g) { g.items.forEach(function (it) { add("Syntax", it[0], it[1], "#/prog?tab=syntax", "prog"); }); });
-    F.project.explain.forEach(function (x) { add("Project", x.q, x.a, "#/project?tab=explain", "project"); });
-    F.project.knownIssues.forEach(function (x) { add("Project", x.title, x.detail, "#/project?tab=bugs", "project"); });
-    F.business.slides.forEach(function (s) { add("Business", "Slide " + s.n + ": " + s.title, s.bullets.join(" ") + " " + s.script, "#/business?tab=slides", "bus"); });
+    [F.statsQuestions].forEach(function (L) { L.forEach(function (q) { add("Question", q.title, (q.stem || "") + " " + q.parts.map(function (p) { return (p.prompt || "") + " " + (p.code || ""); }).join(" "), "#/exams?start=one&q=" + q.id, q.subject); }); });
+    (F.gymBank || []).forEach(function (x) { add(x.t === "review" ? "Review question" : "Coding exercise", (x.rq ? x.rq + " " : "") + x.title, x.prompt.replace(/[*`]/g, ""), "#/prog?v=code&ex=" + encodeURIComponent(x.id), "prog"); });
+    if (F.gymRef) F.gymRef.sigs.forEach(function (g) { g.items.forEach(function (it) { add("Reference sheet", it.sig, it.what || g.cat, "#/prog?v=data", "prog"); }); });
   }
   F.search = function (query) {
     if (!IDX) build();
@@ -75,7 +67,7 @@
     var res = [];
     IDX.forEach(function (it) {
       if (!terms.every(function (t) { return it.text.indexOf(t) >= 0; })) return;
-      var score = terms.reduce(function (s, t) { return s + (it.title.toLowerCase().indexOf(t) >= 0 ? 5 : 1); }, 0) + ({Lesson: 3, Formula: 3, Definition: 2, Philosophy: 3, Term: 2}[it.kind] || 0);
+      var score = terms.reduce(function (s, t) { return s + (it.title.toLowerCase().indexOf(t) >= 0 ? 5 : 1); }, 0) + ({Lesson: 3, Formula: 3, Definition: 2, "Review question": 3}[it.kind] || 0);
       res.push({it: it, score: score});
     });
     res.sort(function (a, b) { return b.score - a.score; });

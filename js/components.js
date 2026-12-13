@@ -1,4 +1,4 @@
-/* Shared components: question renderer, code editor, optional Python runner (Pyodide), task modal. */
+/* Shared components: question renderer, simple code editor (fallback), task modal. */
 (function () {
   var F = FHQ, U = F.u, E = F.E;
   var C = F.C = {};
@@ -30,58 +30,6 @@
     return {get: function () { return ta.value; }, set: function (v) { ta.value = v; paint(); }, ta: ta};
   };
 
-  /* ---------- optional Python runner (Pyodide from CDN, in a Worker so infinite loops can be killed) ---------- */
-  var PY_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
-  var worker = null, ready = false, loading = null, reqId = 0, pending = {};
-  var WORKER_SRC = [
-    "var URL_ = '" + PY_URL + "';",
-    "self.onmessage = async function (e) {",
-    "  var m = e.data;",
-    "  try {",
-    "    if (!self.py) { importScripts(URL_ + 'pyodide.js'); self.py = await loadPyodide({indexURL: URL_}); }",
-    "    if (m.init) { postMessage({id: m.id, ok: true}); return; }",
-    "    var out = []; self.py.setStdout({batched: function (s) { out.push(s); }}); self.py.setStderr({batched: function (s) { out.push(s); }});",
-    "    self.py.FS.mkdirTree('/work'); self.py.runPython(\"import os, sys; os.chdir('/work'); sys.path.insert(0, '/work') if '/work' not in sys.path else None\");",
-    "    self.py.FS.readdir('/work').forEach(function (n) { if (n !== '.' && n !== '..') { try { self.py.FS.unlink('/work/' + n); } catch (e) {} } });",
-    "    if (m.files) for (var k in m.files) self.py.FS.writeFile('/work/' + k, m.files[k]);",
-    "    self.py.runPython(\"import sys; import importlib; importlib.invalidate_caches(); [sys.modules.pop(n) for n in list(sys.modules) if n.startswith('marist_exchange')]\");",
-    "    var err = null; try { self.py.runPython(m.code); } catch (ex) { var lines = String(ex.message || ex).trim().split('\\n'); err = lines[lines.length - 1]; }",
-    "    postMessage({id: m.id, ok: true, out: out.join('\\n'), err: err});",
-    "  } catch (ex) { postMessage({id: m.id, ok: false, fatal: String(ex && ex.message || ex)}); }",
-    "};"].join("\n");
-  C.py = {
-    ready: function () { return ready; },
-    load: function () {
-      if (ready) return Promise.resolve();
-      if (loading) return loading;
-      loading = new Promise(function (res, rej) {
-        try { worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type: "text/javascript"}))); }
-        catch (e) { loading = null; rej(new Error("This browser blocked the code runner.")); return; }
-        worker.onmessage = function (e) { var p = pending[e.data.id]; if (p) { delete pending[e.data.id]; p(e.data); } };
-        var id = ++reqId; pending[id] = function (d) { if (d.ok) { ready = true; res(); } else { loading = null; worker.terminate(); worker = null; rej(new Error(d.fatal || "Could not load Python")); } };
-        worker.postMessage({id: id, init: true});
-      });
-      return loading;
-    },
-    run: function (code, opts) {
-      opts = opts || {};
-      return C.py.load().then(function () {
-        return new Promise(function (res) {
-          var id = ++reqId, files = {};
-          if (opts.exchange) {
-            files["marist_exchange_baseline_code.py"] = F.projectAssets.baseline;
-            files["Members.csv"] = "SA100,Super Admin,super.admin@marist.edu,2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b,SuperAdmin,approved\n";
-            files["Items.csv"] = opts.items || "";
-            code = "from marist_exchange_baseline_code import *\nLoadMembers()\nLoadItems()\n" + code;
-          }
-          var timer = setTimeout(function () { delete pending[id]; worker.terminate(); worker = null; ready = false; loading = null; res({out: "", err: "Stopped after 10 s (infinite loop?). The runner will reload next time."}); }, opts.timeout || 10000);
-          pending[id] = function (d) { clearTimeout(timer); res(d.ok ? {out: d.out || "", err: d.err} : {out: "", err: d.fatal}); };
-          worker.postMessage({id: id, code: code, files: files});
-        });
-      });
-    }
-  };
-
   /* ---------- question renderer ----------
      opts: mode 'learn' | 'sim' | 'review'; resp (object, mutated); onChange(); onRecord(grade); recorded (bool) */
   C.question = function (host, q, opts) {
@@ -99,7 +47,6 @@
       if (checked && mode === "learn" && needsSelf()) h += '<div class="notice info small">Rate your written/code answer with the rubric above, then press <strong>Save self-assessment</strong>.</div><button class="btn primary" data-act="saveself">Save self-assessment</button>';
       h += "</div>";
       host.innerHTML = h; wire();
-      if (sub === "phil" && F.gloss) F.gloss(host, {wordsOnly: !checked});
     }
     function needsSelf() { return q.parts.some(function (p, i) { return (p.type === "written" || (p.type === "code" && !(resp[i] && resp[i].tests === true))) && !(resp[i] && resp[i].checks && resp[i].selfSaved); }); }
     function fb(p, i) {
@@ -140,11 +87,6 @@
         var txt = r && r.text || "";
         h += '<textarea class="wr-in" rows="' + (q.kind === "essay" ? 12 : 5) + '" placeholder="Write your answer in your own words…"' + (checked && mode === "review" ? " disabled" : "") + ' aria-label="Written answer">' + U.esc(txt) + '</textarea><div class="tiny muted">' + U.words(txt) + " words</div>";
         if (checked) h += selfBlock(p, i, "Model answer", p.model);
-      } else if (p.type === "code") {
-        h += '<div class="ed-host"></div><div class="row" style="margin-top:.4rem">' +
-          '<button class="btn sm" data-act="runtests" data-i="' + i + '">▶ Run tests (real Python)</button>' +
-          '<span class="tiny muted">' + (C.py.ready() ? "Python ready." : "First run downloads Python (~10 MB, needs internet once).") + " Your code is never auto-judged by keywords.</span></div><div class=\"run-out\"></div>";
-        if (checked) h += selfBlock(p, i, "Reference solution", "```python\n" + p.reference + "\n```" + "\n\nTests used:\n```python\n" + p.tests + "\n```");
       }
       return h + fb(p, i);
     }
@@ -160,8 +102,6 @@
         var ni = el.querySelector(".num-in"); if (ni) { ni.addEventListener("input", function () { resp[i] = ni.value; changed(); }); ni.addEventListener("keydown", function (e) { if (e.key === "Enter" && mode === "learn") check(); }); }
         var oi = el.querySelector(".out-in"); if (oi) oi.addEventListener("input", function () { resp[i] = oi.value; changed(); });
         var wi = el.querySelector(".wr-in"); if (wi) wi.addEventListener("input", function () { resp[i] = resp[i] || {}; resp[i].text = wi.value; wi.nextElementSibling.textContent = U.words(wi.value) + " words"; changed(); });
-        var eh = el.querySelector(".ed-host");
-        if (eh) { var r0 = resp[i] || (resp[i] = {code: p.starter}); if (r0.code == null) r0.code = p.starter; C.editor(eh, r0.code, function (v) { resp[i].code = v; resp[i].tests = undefined; changed(); }, {label: "Your solution"}); }
         el.querySelectorAll("[data-rub]").forEach(function (cb) { cb.addEventListener("change", function () { resp[i] = resp[i] || {}; var arr = resp[i].checks || p.rubric.map(function () { return false; }); arr[+cb.getAttribute("data-k")] = cb.checked; resp[i].checks = arr; changed(); if (opts.onSelf) opts.onSelf(); }); });
       });
       host.querySelectorAll("[data-act]").forEach(function (b) {
@@ -172,20 +112,7 @@
           if (act === "hint") { var hb = b.parentNode.parentNode.querySelector(".hint-box") || b.nextElementSibling; if (hb) hb.innerHTML = "<strong>Hint:</strong> " + md(p.hint).replace(/^<p>|<\/p>$/g, ""); }
           if (act === "up" || act === "down") { var arr = (Array.isArray(resp[i]) ? resp[i] : resp["o" + i]).slice(), pos = +b.getAttribute("data-p"), np = act === "up" ? pos - 1 : pos + 1; if (np < 0 || np >= arr.length) return; var t = arr[pos]; arr[pos] = arr[np]; arr[np] = t; resp["o" + i] = arr; resp[i] = arr; changed(); render(); }
           if (act === "keep") { resp[i] = resp["o" + i].slice(); changed(); render(); }
-          if (act === "runtests") runTests(i, b);
         });
-      });
-    }
-    function runTests(i, btn) {
-      var p = q.parts[i], out = host.querySelector('.part[data-i="' + i + '"] .run-out'); resp[i] = resp[i] || {code: p.starter};
-      btn.disabled = true; out.innerHTML = '<div class="console">Loading Python… (first time only)</div>';
-      C.py.run(resp[i].code + "\n\n" + p.tests + "\nprint('ALL TESTS PASSED')", {exchange: p.exchange}).then(function (r) {
-        var pass = !r.err && /ALL TESTS PASSED\s*$/.test(r.out);
-        resp[i].tests = pass; changed();
-        out.innerHTML = '<div class="console">' + U.esc((r.out || "") + (r.err ? "\n" + r.err : "")) + "</div>" + '<div class="fb ' + (pass ? "ok" : "no") + '">' + (pass ? "✓ All tests passed (run with real Python in your browser)." : "✗ Tests did not pass. " + (r.err && /AssertionError/.test(r.err) ? "An assert failed — your function returns the wrong value for one of the test cases." : "Read the error above.")) + "</div>";
-        btn.disabled = false;
-      }).catch(function (e) {
-        out.innerHTML = '<div class="notice">Python could not load (' + U.esc(e.message) + "). You're probably offline. Use the rubric to self-check against the reference instead — this app never pretends code ran.</div>"; btn.disabled = false;
       });
     }
     var recorded = !!opts.recorded;

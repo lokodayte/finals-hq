@@ -28,56 +28,6 @@
         {ico: "📈", title: "See it visually", sub: "Curves, p-values, rejection regions", href: "#/stats?tab=viz"},
         {ico: "📋", title: "z & t tables", sub: "Look up values", href: "#/stats?tab=tables"}],
         topicsTitle: "📖 Topics, in order", topics: F.statsLessons.map(function (l) { var lv = l.topics.map(function (k) { return (ts[k] || {}).level; }).filter(Boolean)[0]; return {title: l.title, href: "#/library?lesson=" + l.id, level: lv}; })};
-    },
-    prog: function () {
-      var ts = E.topicStats("prog");
-      return {subs: ["prog"], tiles: [
-        {ico: "📖", title: "Learn a topic", sub: "Short lessons with examples", href: "#stTopics", main: true},
-        {ico: "✏️", title: "Practise with hints", sub: "Trace code, fix bugs, write functions", href: "#/exams?start=learn&subject=prog", main: true},
-        {ico: "🎯", title: "Practice exam", sub: "Timed, like the real final", href: "#/exams?subject=prog", main: true},
-        {ico: "💻", title: "Code editor", sub: "Run real Python here", href: "#/prog?tab=editor"},
-        {ico: "📝", title: "Syntax cheat sheet", sub: "The patterns you need", href: "#/prog?tab=syntax"},
-        {ico: "🧠", title: "Visual explanations", sub: "Classes, files and loops as pictures", href: "#/prog?tab=visual"}],
-        topicsTitle: "📖 Topics, in order", topics: F.progLessons.map(function (l) { var lv = l.topics.map(function (k) { return (ts[k] || {}).level; }).filter(Boolean)[0]; return {title: l.title, href: "#/library?lesson=" + l.id, level: lv}; })};
-    },
-    phil: function () {
-      var ts = E.topicStats("phil");
-      return {subs: ["phil"], tiles: [
-        {ico: "🦉", title: "Learn the thinkers", sub: "Map, pictures & argument diagrams", href: "#stTopics", main: true},
-        {ico: "✏️", title: "Practise questions", sub: "Multiple choice, short answers, essays", href: "#/phil?tab=practice", main: true},
-        {ico: "🃏", title: "Flashcards", sub: "Key terms in a few minutes", href: "#/flashcards?subject=phil", main: true},
-        {ico: "📖", title: "All definitions", sub: "Exam wording + plain words", href: "#/phil?tab=defs", main: true},
-        {ico: "⚖️", title: "Big questions", sub: "Who says what, side by side", href: "#/phil?tab=compare"},
-        {ico: "📝", title: "Plan an essay", sub: "Structure an exam essay", href: "#/phil?tab=essay"},
-        {ico: "🗂️", title: "Index card", sub: "Build your one allowed card", href: "#/phil?tab=card"}],
-        topicsTitle: "🦉 Thinkers, in order", topics: F.philThinkers.filter(function (t) { return !(F.S.phil.scopeOut || {})[t.id]; }).map(function (t) { return {title: t.name || t.title, href: "#/phil?tab=learn&t=" + t.id, level: (ts[t.topic || t.id] || {}).level}; })};
-    },
-    project: function () {
-      return {subs: ["project"], tiles: [
-        {ico: "✅", title: "What’s left to do", sub: "Your task list for the project", href: "#/project?tab=tasks", main: true},
-        {ico: "🔧", title: "Build it step by step", sub: "Hints for each missing function", href: "#/project?tab=build", main: true},
-        {ico: "🗣️", title: "Practise explaining", sub: "Be ready to explain any line", href: "#/project?tab=explain", main: true},
-        {ico: "🔍", title: "How the code works", sub: "Walkthrough of every function", href: "#/project?tab=code"},
-        {ico: "🧪", title: "Test it", sub: "Checklist + compare your output", href: "#/project?tab=testing"},
-        {ico: "📦", title: "Submit", sub: "Final checklist", href: "#/project?tab=submit"}]};
-    },
-    paper: function () {
-      var P = F.S.paper, wc = U.words(P.draft);
-      return {subs: ["paper"], tiles: [
-        {ico: "💡", title: "Thesis & argument", sub: "Say your point in one sentence", href: "#/paper?tab=argument", main: true},
-        {ico: "🧱", title: "Outline", sub: "Order your paragraphs", href: "#/paper?tab=outline", main: true},
-        {ico: "✍️", title: "Write the draft", sub: wc ? wc + " words so far" : "Start writing", href: "#/paper?tab=draft", main: true},
-        {ico: "📌", title: "Requirements", sub: "Paste the prompt here", href: "#/paper?tab=reqs"},
-        {ico: "📚", title: "Sources", sub: "Track quotes and pages", href: "#/paper?tab=sources"},
-        {ico: "🔎", title: "Revise & proofread", sub: "Checklists before submitting", href: "#/paper?tab=revise"}]};
-    },
-    bus: function () {
-      var n = F.S.business.rehearsals.length;
-      return {subs: ["bus"], tiles: [
-        {ico: "🎤", title: "Rehearse", sub: n + " of 4 rehearsals done", href: "#/business?tab=rehearse", main: true},
-        {ico: "🖼️", title: "Slides & script", sub: "Read through each slide", href: "#/business?tab=slides", main: true},
-        {ico: "❓", title: "Q&A practice", sub: "Questions they might ask", href: "#/business?tab=qa"},
-        {ico: "☑️", title: "Final checklist", sub: "Before you present", href: "#/business?tab=check"}]};
     }
   };
 

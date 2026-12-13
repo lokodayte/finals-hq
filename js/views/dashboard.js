@@ -51,17 +51,16 @@
 
     // readiness + progress
     h += '<div class="grid g3"><div class="card span2"><div class="card-h"><h2>Preparation level</h2><a class="small" href="#/analytics">How it’s calculated →</a></div><div class="grid g3">';
-    ["stats", "prog", "phil"].forEach(function (sub) {
+    ["stats"].forEach(function (sub) {
       var r = E.readiness(sub), ts = E.topicStats(sub), attn = Object.keys(ts).map(function (k) { return ts[k]; }).filter(function (o) { return o.level === "relearn" || o.level === "targeted"; });
       h += '<div class="card flat s-' + sub + '"><div class="row between"><strong>' + F.subjects[sub].name + "</strong>" + F.ui.badge(sub) + '</div><div class="kpi" style="font-size:1.25rem">' + (r.score == null ? '<span class="muted">Not assessed yet</span>' : Math.round(r.score * 100) + "%") + "</div>" +
         (r.score == null ? '<div class="small muted">' + r.n + "/" + r.need + " answers needed</div>" + F.ui.bar(r.n / r.need) : F.ui.bar(r.score, r.score >= 0.85 ? "good" : r.score >= 0.65 ? "warn" : "bad") + (r.provisional ? '<div class="tiny muted">provisional: no full simulation yet</div>' : "")) +
         (attn.length ? '<div class="small" style="margin-top:.35rem"><strong>Needs attention:</strong> ' + attn.slice(0, 3).map(function (o) { return '<span class="lv-' + o.level + '">' + U.esc(E.topicName(sub, o.topic)) + "</span>"; }).join(", ") + "</div>" : "") + "</div>";
     });
-    var pj = S.project.tasks, pjDone = pj.filter(function (t) { return t.done; }).length;
-    var pChecks = Object.keys(S.paper.checks).filter(function (k) { return S.paper.checks[k]; }).length;
-    h += '<div class="card flat s-project"><strong>Project</strong><div class="small muted">' + pjDone + "/" + pj.length + " tasks · " + (S.project.bugs.filter(function (b) { return !b.fixed; }).length) + " open bugs</div>" + F.ui.bar(pjDone / pj.length) + '<div class="tiny muted">Progress, not readiness</div></div>';
-    h += '<div class="card flat s-paper"><strong>Paper</strong><div class="small muted">' + U.words(S.paper.draft) + " words drafted" + (S.paper.submitted ? " · submitted ✓" : "") + "</div>" + F.ui.bar(S.paper.submitted ? 1 : Math.min(1, pChecks / 20)) + "</div>";
-    h += '<div class="card flat s-bus"><strong>Business</strong><div class="small muted">' + S.business.rehearsals.length + " rehearsal" + (S.business.rehearsals.length === 1 ? "" : "s") + " logged (target 4)</div>" + F.ui.bar(S.business.rehearsals.length / 4) + "</div>";
+    if (F.G) {
+      var gs = F.G.summary();
+      h += '<div class="card flat s-prog"><div class="row between"><strong>Programming — Coding Gym</strong>' + F.ui.badge("prog") + '</div><div class="kpi" style="font-size:1.25rem">' + gs.solved + ' solved</div><div class="small muted">' + (gs.solved ? gs.indepPct + "% without help · " : "") + gs.reviewDone + "/" + gs.reviewTotal + " review questions solved independently</div>" + F.ui.bar(gs.reviewTotal ? gs.reviewDone / gs.reviewTotal : 0) + (gs.lastExam != null ? '<div class="tiny muted">Last exam simulation: ' + gs.lastExam + "%</div>" : "") + "</div>";
+    }
     h += '</div><p class="tiny muted">Readiness uses practice accuracy, topic coverage, latest full simulation and unresolved mistakes — never study time.</p></div>';
 
     h += '<div class="card"><h2>Overall progress</h2><div class="kpi">' + doneN + " / " + all.length + '</div><div class="small muted">plan tasks completed</div>' + F.ui.bar(all.length ? doneN / all.length : 0, "good") +
@@ -75,9 +74,10 @@
     h += '<div class="card"><div class="card-h"><h2>✨ Today’s focus</h2><a href="#/planner?view=day" class="small">Full plan →</a></div>' +
       (top.length ? '<div class="task-list">' + top.map(function (t) { return F.C.taskRow(t); }).join("") + "</div>" : '<p class="muted">' + (todays.length ? "All of today’s study tasks are done. 🎉" : "Nothing planned today — a quick flashcard round is a great idea.") + "</p>") + "</div>";
     h += '<div class="section-t">Quick start</div>' + F.ui.tiles([
-      {ico: "🎯", title: "Practice exam", sub: "Stats, Programming or Philosophy", href: "#/exams"},
+      {ico: "🐍", title: "Coding Gym", sub: "Write and run real Python", href: "#/prog"},
+      {ico: "🎯", title: "Stats practice exam", sub: "Timed, like the real final", href: "#/exams?subject=stats"},
       {ico: "🃏", title: "Flashcards", sub: "A few minutes of review", href: "#/flashcards"},
-      {ico: "🔁", title: "Fix my mistakes", sub: (E.unresolved("stats").length + E.unresolved("prog").length + E.unresolved("phil").length) + " waiting", href: "#/mistakes"},
+      {ico: "🔁", title: "Fix my mistakes", sub: E.unresolved("stats").length + " waiting (Statistics)", href: "#/mistakes"},
       {ico: "⏳", title: "Focus timer", sub: "25 minutes, then a break", href: "#/timer"}]);
     h += F.ui.more("🗓️ Today’s full schedule", schedH) + F.ui.more("💡 More suggestions", recH) + F.ui.more("📈 How ready am I? (progress & study time)", readyH);
     el.innerHTML = h;
