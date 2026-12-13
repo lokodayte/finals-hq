@@ -1,0 +1,193 @@
+/* MATH 130 — the professor's Practice Test (Fall 2026), word for word, with grading specs.
+   Source: "MATH 130 Introduction to Statistics Practice Test_Fall2026.pdf" (questions + answer key).
+   12 main questions, 29 answer parts. Question text, numbering, values and instructions are copied exactly;
+   "clarify" lines are separate plain-English notes added by Finals HQ (they never replace the original).
+   Every numeric answer was re-computed independently (Python: statistics.NormalDist, a t-CDF, and a
+   Simpson-rule integration of the t density) — see tools/stats_wb/verify_official.py.
+   Field kinds: num · choice · hyp (structured hypotheses) · written (self-assessed with a rubric). */
+window.FHQ = window.FHQ || {};
+FHQ.statsOfficial = {
+  id: "official",
+  title: "MATH 130 • Practice Test (Fall 2026)",
+  instructions: "Show all work clearly, state and verify any required conditions for statistical inference, and round final probabilities to four decimal places and test statistics or confidence intervals to three decimal places unless otherwise noted.",
+  sections: [["Part I: Sampling & Descriptive Statistics", [1, 2]], ["Part II: Basic Probability & Normal Distributions", [3, 4, 5, 6]], ["Part III: Confidence Intervals", [7, 8, 9]], ["Part IV: Hypothesis Testing (1-Sample)", [10, 11, 12]]],
+  qs: [
+    {id: "o1", n: 1, title: "Identifying Sampling Bias", topic: "sampling",
+      text: "A university administrator wants to estimate the percentage of all undergraduate students who support extending library hours on weekends. They email a survey link to every student, and 410 students choose to fill it out.",
+      parts: [
+        {id: "o1a", label: "(a)", text: "Identify the population and the sample in this study.",
+          fields: [{k: "w", type: "written", label: "Population and sample (write them by hand, then check yourself)"}],
+          rubric: ["Population: ALL undergraduate students at the university (everyone the administrator wants to know about).", "Sample: the 410 students who actually filled out the survey (not everyone who was emailed)."],
+          key: "Population: All undergraduate students at the university. Sample: The 410 students who completed and returned the emailed survey.",
+          skills: ["pop-sample"]},
+        {id: "o1b", label: "(b)", text: "Name the primary type of bias present in this sampling method and explain why it could distort the results.",
+          fields: [{k: "bias", type: "choice", label: "Primary type of bias", opts: [["voluntary", "Voluntary response bias"], ["nonresponse", "Nonresponse bias"], ["undercoverage", "Selection / undercoverage bias"], ["none", "No bias — this is a random sample"]], ans: "voluntary",
+              partial: {nonresponse: "Nonresponse plays a part (the answer key mentions it too), but the PRIMARY bias is voluntary response: students chose themselves to answer."},
+              fb: {none: {why: "Nobody was chosen by chance — students decided for themselves whether to answer.", check: "Ask: who decided which students are in the sample — chance, or the students?"}, undercoverage: {why: "Every student got the email, so no group was left out of the invitation.", check: "Undercoverage = some group could never be chosen. Here everyone was invited; the problem is who chose to reply."}}},
+            {k: "w", type: "written", label: "Why it could distort the results (by hand)"}],
+          rubric: ["Says the students CHOSE themselves (self-selected) to respond.", "Explains that people with strong opinions (e.g. students who study on weekends) are more likely to answer.", "Says the result would probably OVERESTIMATE support (or: does not represent all students)."],
+          key: "Voluntary response bias (along with nonresponse bias). Because students self-select into participating, those with strong opinions about weekend library hours (such as students who frequently study on weekends) are far more likely to respond than the general student body, likely overestimating overall support.",
+          skills: ["bias"]}
+      ]},
+    {id: "o2", n: 2, title: "Computing Sample Summary Statistics", topic: "descriptive",
+      text: "The commute times (in minutes) for a random sample of n = 5 students are recorded below:\n\n12,   18,   15,   27,   13",
+      parts: [
+        {id: "o2a", label: "(a)", text: "Calculate the sample mean (x̄).",
+          fields: [{k: "mean", type: "num", label: "x̄", ans: 17, tol: 0.001, unit: "minutes", wrong: [{v: 21.25, why: "You divided the total (85) by n − 1 = 4.", matters: "Only the variance uses n − 1. The mean divides by n.", check: "x̄ = Σx / n = 85 / 5."}, {v: 85, why: "That is the total, not the mean.", check: "Divide the sum by n = 5."}]}],
+          key: "x̄ = (12 + 18 + 15 + 27 + 13) / 5 = 85 / 5 = 17 minutes", skills: ["mean"]},
+        {id: "o2b", label: "(b)", text: "Calculate the sample variance (s²). Show your deviations or squared deviations.",
+          fields: [{k: "ss", type: "num", label: "Sum of squared deviations (optional check)", optional: true, ans: 146, tol: 0.001, learnOnly: true},
+            {k: "var", type: "num", label: "s²", ans: 36.5, tol: 0.001, unit: "minutes²", wrong: [{v: 29.2, why: "You divided by n = 5.", matters: "A SAMPLE variance divides by n − 1 (degrees of freedom).", check: "s² = 146 / (5 − 1).", tag: "n-vs-n1"}, {v: 6.042, tol: 0.01, why: "That is the standard deviation, not the variance.", check: "Variance = sum of squared deviations ÷ (n − 1), no square root."}, {v: 0, why: "The plain deviations always add up to 0 — you have to SQUARE them first.", check: "Square each deviation, then add."}]}],
+          key: "Deviations (xᵢ − 17): −5, 1, −2, 10, −4\nSquared deviations (xᵢ − 17)²: 25, 1, 4, 100, 16 (Sum = 146)\ns² = 146 / (5 − 1) = 146 / 4 = 36.5 minutes²", skills: ["variance"]},
+        {id: "o2c", label: "(c)", text: "Calculate the sample standard deviation (s).",
+          fields: [{k: "sd", type: "num", label: "s", ans: 6.0415, tol: 0.0015, dp: 3, unit: "minutes", wrong: [{v: 5.404, tol: 0.002, why: "This is √29.2 — the variance was divided by n instead of n − 1.", check: "s = √36.5.", tag: "n-vs-n1"}, {v: 36.5, why: "That is the variance. The standard deviation is its square root.", check: "Take √s²."}]}],
+          key: "s = √36.5 ≈ 6.042 minutes", skills: ["sd"]}
+      ]},
+    {id: "o3", n: 3, title: "Complement and Addition Rules", topic: "probability",
+      text: "At a local community college, 62% of students take a math class (M), 48% take a science class (S), and 30% take both a math and a science class. Suppose one student is selected at random.",
+      parts: [
+        {id: "o3a", label: "(a)", text: "Find the probability that the student is not taking a math class, P(Mᶜ).",
+          fields: [{k: "p", type: "num", label: "P(Mᶜ)", ans: 0.38, tol: 0.0001, prob: true, wrong: [{v: 0.62, why: "That is P(M), the probability of taking math.", check: "Complement rule: P(Mᶜ) = 1 − P(M)."}, {v: 0.52, why: "That is 1 − P(S) — the complement of science, not math.", check: "Use P(M) = 0.62."}]}],
+          key: "P(Mᶜ) = 1 − P(M) = 1 − 0.62 = 0.38", skills: ["complement"]},
+        {id: "o3b", label: "(b)", text: "Find the probability that the student is taking a math class or a science class, P(M ∪ S).",
+          fields: [{k: "p", type: "num", label: "P(M ∪ S)", ans: 0.80, tol: 0.0001, prob: true, wrong: [{v: 1.10, why: "You added P(M) + P(S) without subtracting the overlap — and a probability can never be above 1.", matters: "Students taking both were counted twice.", check: "P(M ∪ S) = P(M) + P(S) − P(M ∩ S).", tag: "addition"}, {v: 0.30, why: "That is P(M ∩ S) — 'and', not 'or'.", check: "'or' = union ∪."}, {v: 0.5, why: "You subtracted the overlap twice.", check: "Subtract P(M ∩ S) once."}]}],
+          key: "P(M ∪ S) = P(M) + P(S) − P(M ∩ S) = 0.62 + 0.48 − 0.30 = 0.80", skills: ["addition"]},
+        {id: "o3c", label: "(c)", text: "Are the events “taking a math class” and “taking a science class” disjoint (mutually exclusive)? Briefly justify your answer using probabilities.",
+          fields: [{k: "yn", type: "choice", label: "Disjoint?", opts: [["no", "No, not disjoint"], ["yes", "Yes, disjoint"]], ans: "no", fb: {yes: {why: "Disjoint events can't happen together, so P(M ∩ S) would be 0. Here it is 0.30.", check: "Look at P(M ∩ S)."}}},
+            {k: "w", type: "written", label: "Justification using probabilities (by hand)"}],
+          rubric: ["Uses the probability P(M ∩ S) = 0.30.", "Says 0.30 ≠ 0, so a student CAN take both — not disjoint."],
+          key: "No, they are not disjoint because P(M ∩ S) = 0.30 ≠ 0 (a student can take both a math and a science class simultaneously).", skills: ["disjoint"]}
+      ]},
+    {id: "o4", n: 4, title: "Statistic vs. Parameter (University Enrollment)", topic: "param-stat",
+      text: "According to official registrar records for the entire university, 38% of all enrolled undergraduate students are first-generation college students. Identify whether the value 38% is a statistic or a parameter, and briefly explain your reasoning.",
+      parts: [
+        {id: "o4", label: "", text: "Statistic or parameter? Explain.",
+          fields: [{k: "sp", type: "choice", label: "38% is a…", opts: [["parameter", "Parameter"], ["statistic", "Statistic"]], ans: "parameter", fb: {statistic: {why: "The 38% comes from records for the ENTIRE university — every enrolled undergraduate, not a sample.", check: "Ask: does the number describe everyone (parameter) or only a sample (statistic)?"}}},
+            {k: "w", type: "written", label: "Reasoning (by hand)"}],
+          rubric: ["Says the value describes the ENTIRE population (all enrolled undergraduates, from registrar records).", "Says it is not computed from a sample."],
+          key: "Parameter: The value 38% (p = 0.38) describes a numerical characteristic of the entire population of all enrolled undergraduate students at the university, rather than a sample.", skills: ["param-stat"]}
+      ]},
+    {id: "o5", n: 5, title: "Statistic vs. Parameter (Hospital Patient Wait Times)", topic: "param-stat",
+      text: "A hospital administrator selects a random sample of 150 emergency room patients from the past month and calculates their average wait time to be 47 minutes. Identify whether the value 47 minutes is a statistic or a parameter, and briefly explain your reasoning.",
+      parts: [
+        {id: "o5", label: "", text: "Statistic or parameter? Explain.",
+          fields: [{k: "sp", type: "choice", label: "47 minutes is a…", opts: [["parameter", "Parameter"], ["statistic", "Statistic"]], ans: "statistic", fb: {parameter: {why: "The 47 minutes comes from a random SAMPLE of 150 patients, not from all patients.", check: "Numbers computed from a sample are statistics."}}},
+            {k: "w", type: "written", label: "Reasoning (by hand)"}],
+          rubric: ["Says the value comes from a SAMPLE (150 patients).", "Contrasts with all emergency room patients (the population)."],
+          key: "Statistic: The value 47 minutes (x̄ = 47) is computed from a sample of 150 emergency room patients rather than all emergency room patients at the hospital.", skills: ["param-stat"]}
+      ]},
+    {id: "o6", n: 6, title: "Computing Probabilities with the z-Table", topic: "normal",
+      text: "Suppose the scores on a standardized placement exam follow a Normal distribution with mean μ = 74 and standard deviation σ = 8.",
+      clarify: "“Normal distribution” = the bell curve. μ is the average score; σ is the typical distance of scores from the average.",
+      parts: [
+        {id: "o6a", label: "(a)", text: "What is the probability that a randomly selected student scores less than 68?",
+          fields: [{k: "z", type: "num", label: "z-score (optional check)", optional: true, learnOnly: true, ans: -0.75, tol: 0.001},
+            {k: "p", type: "num", label: "P(X < 68)", ans: 0.2266, tol: 0.0001, dp: 4, prob: true, wrong: [{v: 0.7734, why: "That is the area to the RIGHT of z = −0.75.", matters: "“Less than” means the left tail.", check: "P(X < 68) = P(Z < −0.75) — read it straight from the table.", tag: "tail"}, {v: -0.75, why: "That is the z-score, not the probability.", check: "Look z = −0.75 up in the z-table."}]}],
+          key: "z = (68 − 74) / 8 = −0.75 ⇒ P(Z < −0.75) = 0.2266", skills: ["z-score", "left-tail"]},
+        {id: "o6b", label: "(b)", text: "What is the probability that a randomly selected student scores more than 86?",
+          fields: [{k: "z", type: "num", label: "z-score (optional check)", optional: true, learnOnly: true, ans: 1.5, tol: 0.001},
+            {k: "p", type: "num", label: "P(X > 86)", ans: 0.0668, tol: 0.0001, dp: 4, prob: true, wrong: [{v: 0.9332, why: "You found the probability to the LEFT of z = 1.50. This question asks for the probability to the right.", matters: "The z-table gives left areas; “more than” needs 1 − table value.", check: "P(Z > 1.50) = 1 − 0.9332.", tag: "tail"}, {v: 1.5, why: "That is the z-score, not the probability.", check: "Look up 1.50, then take 1 − that area."}]}],
+          key: "z = (86 − 74) / 8 = 1.50 ⇒ P(Z > 1.50) = 1 − 0.9332 = 0.0668", skills: ["z-score", "right-tail"]},
+        {id: "o6c", label: "(c)", text: "What proportion of students score between 70 and 82?",
+          fields: [{k: "p", type: "num", label: "P(70 < X < 82)", ans: 0.5328, tol: 0.0001, dp: 4, prob: true, wrong: [{v: 1.1498, why: "You ADDED the two table areas.", check: "Between = larger cumulative area − smaller cumulative area.", tag: "between"}, {v: 0.8413, why: "That is only P(Z < 1.00) — you still need to subtract the area below z = −0.50.", check: "0.8413 − 0.3085.", tag: "between"}, {v: 0.3085, why: "That is only P(Z < −0.50).", check: "Subtract it from P(Z < 1.00)."}, {v: 0.4672, why: "That is 1 minus the answer — the area OUTSIDE 70–82.", check: "Between = P(Z < 1.00) − P(Z < −0.50)."}]}],
+          key: "z₁ = (70 − 74) / 8 = −0.50 and z₂ = (82 − 74) / 8 = 1.00\nP(−0.50 < Z < 1.00) = 0.8413 − 0.3085 = 0.5328", skills: ["z-score", "between"]}
+      ]},
+    {id: "o7", n: 7, title: "One-Sample Confidence Interval for a Proportion", topic: "ci-prop",
+      text: "In a random sample of n = 250 registered voters in a town, 145 state that they support a new local transit tax.",
+      parts: [
+        {id: "o7a", label: "(a)", text: "Check the conditions required to construct a confidence interval for the true population proportion p.",
+          fields: [{k: "ph", type: "num", label: "p̂", ans: 0.58, tol: 0.0005},
+            {k: "s", type: "num", label: "np̂ (number of successes)", ans: 145, tol: 0.01},
+            {k: "f", type: "num", label: "n(1 − p̂) (number of failures)", ans: 105, tol: 0.01},
+            {k: "met", type: "choice", label: "Are the conditions met?", opts: [["yes", "Yes"], ["no", "No"]], ans: "yes"},
+            {k: "w", type: "written", label: "Conditions written out (by hand)"}],
+          rubric: ["States the sample is random (given).", "Shows np̂ = 145 ≥ 10 AND n(1 − p̂) = 105 ≥ 10 (large counts)."],
+          key: "Conditions: Random sample of 250 voters is given. Sample proportion p̂ = 145 / 250 = 0.58. Large counts: np̂ = 145 ≥ 10 and n(1 − p̂) = 105 ≥ 10.", skills: ["conditions-ci-prop"]},
+        {id: "o7b", label: "(b)", text: "Construct a 95% confidence interval for the true proportion of all registered voters in the town who support the transit tax (use z* = 1.96).",
+          fields: [{k: "se", type: "num", label: "Standard error (optional check)", optional: true, learnOnly: true, ans: 0.031215, tol: 0.0001},
+            {k: "lo", type: "num", label: "Lower bound", ans: 0.519, tol: 0.0012, dp: 3, wrong: [{v: 0.5781, tol: 0.0006, why: "Your interval is far too narrow — the square root seems to be missing from the standard error.", check: "SE = √(p̂(1 − p̂)/n) = √(0.58·0.42/250) ≈ 0.0312."}, {v: 0.061, tol: 0.001, why: "That is the margin of error, not the lower bound.", check: "Lower = p̂ − ME = 0.58 − 0.061."}]},
+            {k: "hi", type: "num", label: "Upper bound", ans: 0.641, tol: 0.0012, dp: 3}],
+          key: "0.58 ± 1.96 √(0.58(0.42)/250) = 0.58 ± 1.96(0.0312) = 0.58 ± 0.061 ⇒ (0.519, 0.641)", skills: ["ci-prop"]},
+        {id: "o7c", label: "(c)", text: "Interpret your interval in the context of the problem.",
+          fields: [{k: "w", type: "written", label: "Interpretation (by hand)"}],
+          rubric: ["Starts with “We are 95% confident…”.", "Talks about the TRUE proportion of ALL registered voters in the town (the parameter), not the sample.", "Names the context: support for the new local transit tax.", "Gives the bounds 0.519 and 0.641 (or 51.9% to 64.1%).", "Does NOT say “there is a 95% probability that p is in this interval”."],
+          key: "We are 95% confident that the true proportion of all registered voters in the town who support the new local transit tax is between 0.519 and 0.641 (51.9% to 64.1%).", skills: ["ci-interp"]}
+      ]},
+    {id: "o8", n: 8, title: "One-Sample Confidence Interval for a Mean", topic: "ci-mean",
+      text: "A quality control engineer selects a random sample of n = 36 newly manufactured batteries and measures their lifespan. The sample mean is x̄ = 42.5 hours with a sample standard deviation of s = 4.8 hours.",
+      parts: [
+        {id: "o8a", label: "(a)", text: "Construct a 90% confidence interval for the true mean lifespan μ of all batteries produced (use t* = 1.690 for df = 35).",
+          fields: [{k: "se", type: "num", label: "s/√n (optional check)", optional: true, learnOnly: true, ans: 0.8, tol: 0.0005},
+            {k: "lo", type: "num", label: "Lower bound", ans: 41.148, tol: 0.0015, dp: 3, unit: "hours", wrong: [{v: 42.2747, tol: 0.002, why: "You divided s by n (36) instead of √n (6).", matters: "The standard error of a mean is s/√n.", check: "4.8 / √36 = 0.8.", tag: "sqrt-n"}, {v: 34.388, tol: 0.002, why: "You multiplied t* by s without dividing by √n.", check: "ME = t* · s/√n."}, {v: 41.1840, tol: 0.002, why: "That uses z* = 1.645 instead of the t* = 1.690 the question gives.", check: "σ is unknown → use t* = 1.690.", tag: "z-vs-t"}]},
+            {k: "hi", type: "num", label: "Upper bound", ans: 43.852, tol: 0.0015, dp: 3, unit: "hours"}],
+          rubric: ["Mentions the conditions: random sample and n = 36 ≥ 30."],
+          key: "(Conditions met: random sample and n = 36 ≥ 30)\n42.5 ± 1.690 · 4.8/√36 = 42.5 ± 1.690(0.80) = 42.5 ± 1.352 ⇒ (41.148, 43.852) hours", skills: ["ci-mean"]},
+        {id: "o8b", label: "(b)", text: "If the engineer wanted a narrower confidence interval without changing the sample size, should they use a higher confidence level (e.g., 99%) or a lower confidence level (e.g., 80%)?",
+          fields: [{k: "c", type: "choice", label: "Use a…", opts: [["lower", "Lower confidence level (80%)"], ["higher", "Higher confidence level (99%)"]], ans: "lower", fb: {higher: {why: "A higher confidence level needs a LARGER critical value, which makes the margin of error and the interval wider.", check: "Compare t* for 80% and 99% in the t-table."}}}],
+          key: "Use a lower confidence level (80%), which reduces the critical value t* and shrinks the margin of error.", skills: ["ci-effects"]}
+      ]},
+    {id: "o9", n: 9, title: "True or False — Confidence Intervals", topic: "ci-interp",
+      text: "Determine whether each statement is True or False.",
+      parts: [
+        {id: "o9a", label: "(a)", text: "True / False: A 95% confidence interval for a population mean μ means there is a 0.95 probability that μ falls within that specific calculated interval.",
+          fields: [{k: "tf", type: "choice", label: "", opts: [["F", "False"], ["T", "True"]], ans: "F", fb: {T: {why: "After the interval is computed, the fixed μ is either inside it or not. “95%” describes how often the METHOD captures μ over many samples.", check: "Is μ random, or is the interval random?"}}}],
+          key: "False: Once an interval is computed, the fixed parameter μ is either inside or outside it. The 95% confidence level refers to the long-run capture rate of the method across repeated random samples.", skills: ["ci-interp"]},
+        {id: "o9b", label: "(b)", text: "True / False: Holding the confidence level and standard deviation constant, increasing the sample size n decreases the margin of error and produces a narrower confidence interval.",
+          fields: [{k: "tf", type: "choice", label: "", opts: [["T", "True"], ["F", "False"]], ans: "T", fb: {F: {why: "n is in the denominator of the standard error (s/√n), so a bigger n makes the margin of error smaller.", check: "What happens to s/√n when n grows?"}}}],
+          key: "True: Since n is in the denominator of the standard error (s/√n or √(p̂(1 − p̂)/n)), a larger sample size reduces the standard error and narrows the interval.", skills: ["ci-effects"]}
+      ]},
+    {id: "o10", n: 10, title: "One-Sample Hypothesis Test for a Proportion", topic: "ht-prop",
+      text: "Historically, 40% of customers at a coffee shop order a cold drink. After introducing a new iced espresso menu, the manager takes a random sample of n = 120 orders and finds that 57 of them are cold drinks. Test at the α = 0.05 significance level whether the proportion of cold drink orders has increased.",
+      parts: [
+        {id: "o10a", label: "(a)", text: "State the null and alternative hypotheses (H₀ and Hₐ).",
+          fields: [{k: "h", type: "hyp", label: "Hypotheses", param: "p", h0: 0.40, ha: ">"}],
+          rubric: ["Says what p means: the true proportion of ALL orders that are cold drinks."],
+          key: "H₀: p = 0.40 vs. Hₐ: p > 0.40, where p is the true proportion of all orders that are cold drinks.", skills: ["hypotheses"]},
+        {id: "o10b", label: "(b)", text: "Check the large-counts condition and compute the z-test statistic.",
+          fields: [{k: "s", type: "num", label: "np₀", ans: 48, tol: 0.01, wrong: [{v: 57, why: "You used np̂ (the observed count). In a hypothesis test the large-counts check uses p₀.", check: "np₀ = 120(0.40).", tag: "p0-vs-phat"}]},
+            {k: "f", type: "num", label: "n(1 − p₀)", ans: 72, tol: 0.01, wrong: [{v: 63, why: "You used n(1 − p̂). The test's condition uses p₀.", check: "n(1 − p₀) = 120(0.60).", tag: "p0-vs-phat"}]},
+            {k: "z", type: "num", label: "z", ans: 1.677, tol: 0.0015, dp: 3, alts: [{v: 1.68, tol: 0.0001, note: "Accepted: z rounded to two decimals for the table. The instructions ask for 3 decimals (1.677)."}],
+              wrong: [{v: 1.645, tol: 0.002, why: "Your standard error used p̂ = 0.475.", matters: "In a one-proportion hypothesis test, the denominator uses the proportion stated in the null hypothesis.", check: "SE = √(0.40·0.60/120).", tag: "p0-vs-phat"}, {v: 0.075, tol: 0.0005, why: "That is p̂ − p₀ — you still need to divide by the standard error.", check: "z = (p̂ − p₀) / √(p₀(1 − p₀)/n)."}]}],
+          rubric: ["States “random sample” and checks np₀ ≥ 10 and n(1 − p₀) ≥ 10 using p₀ (not p̂)."],
+          key: "Random sample; np₀ = 120(0.40) = 48 ≥ 10 and n(1 − p₀) = 120(0.60) = 72 ≥ 10. With p̂ = 57/120 = 0.475:\nz = (0.475 − 0.40) / √(0.40(0.60)/120) = 0.075 / 0.04472 ≈ 1.677", skills: ["conditions-test", "z-stat"]},
+        {id: "o10c", label: "(c)", text: "Find the p-value and state your conclusion in context.",
+          fields: [{k: "pv", type: "num", label: "p-value", ans: 0.0467, tol: 0.00026, dp: 4, prob: true, accepted: "0.0465 (table, z = 1.68) to 0.0468 (exact)",
+              wrong: [{v: 0.9535, tol: 0.0005, why: "That is the area to the LEFT of z. Hₐ: p > 0.40 is right-tailed.", check: "p-value = 1 − 0.9535.", tag: "tail"}, {v: 0.0932, tol: 0.0006, why: "You doubled the tail area, but Hₐ is one-sided (>).", check: "Only two-sided (≠) tests double the area.", tag: "two-tail"}]},
+            {k: "dec", type: "choice", label: "Decision at α = 0.05", opts: [["reject", "Reject H₀"], ["fail", "Fail to reject H₀"], ["accept", "Accept H₀"]], ans: "reject", fb: {fail: {why: "The p-value (≈ 0.047) is smaller than α = 0.05.", check: "p-value ≤ α → reject H₀."}, accept: {why: "We never “accept” H₀ — and here the p-value is below α anyway.", check: "Choices are only: reject H₀ / fail to reject H₀."}}},
+            {k: "w", type: "written", label: "Conclusion in context (by hand)"}],
+          rubric: ["Compares the p-value with α (0.0465 ≤ 0.05).", "Says “reject H₀”.", "Concludes there IS convincing evidence that the true proportion of cold-drink orders has INCREASED above 40% (context + direction)."],
+          key: "Using z ≈ 1.68, p-value = P(Z ≥ 1.68) = 1 − 0.9535 = 0.0465 (exact: 0.0468). Since p-value = 0.0465 ≤ 0.05, reject H₀. There is convincing statistical evidence at the α = 0.05 level that the proportion of cold drink orders has increased above 40%.", skills: ["p-value", "decision", "conclusion"]}
+      ]},
+    {id: "o11", n: 11, title: "One-Sample Hypothesis Test for a Mean", topic: "ht-mean",
+      text: "A cereal company claims its boxes contain an average of 16.0 ounces of cereal. A consumer advocacy group suspects the boxes are being underfilled. They weigh a random sample of n = 32 boxes and find a sample mean of x̄ = 15.65 ounces and a sample standard deviation of s = 0.85 ounces. Test the group’s claim at the α = 0.01 significance level.",
+      parts: [
+        {id: "o11a", label: "(a)", text: "State the null and alternative hypotheses (H₀ and Hₐ).",
+          fields: [{k: "h", type: "hyp", label: "Hypotheses", param: "mu", h0: 16.0, ha: "<"}],
+          rubric: ["Says what μ means: the true mean weight (ounces) of cereal in ALL boxes."],
+          key: "H₀: μ = 16.0 vs. Hₐ: μ < 16.0, where μ is the true mean weight (in ounces) of cereal in all boxes.", skills: ["hypotheses"]},
+        {id: "o11b", label: "(b)", text: "Compute the t-test statistic and state the degrees of freedom.",
+          fields: [{k: "t", type: "num", label: "t", ans: -2.329, tol: 0.0015, dp: 3, wrong: [{v: 2.329, tol: 0.0015, why: "The sign is wrong: x̄ − μ₀ = 15.65 − 16.0 is negative.", check: "t = (x̄ − μ₀)/(s/√n) keeps the sign."}, {v: -13.176, tol: 0.01, why: "You divided s by n instead of √n.", check: "s/√n = 0.85/√32 ≈ 0.1503.", tag: "sqrt-n"}, {v: -0.412, tol: 0.001, why: "You divided by s without the √n.", check: "Standard error = s/√n."}]},
+            {k: "df", type: "num", label: "df", ans: 31, tol: 0.001, wrong: [{v: 32, why: "df = n − 1, not n.", check: "32 − 1."}]}],
+          rubric: ["Mentions the conditions: random sample and n = 32 ≥ 30."],
+          key: "(Conditions met: random sample and n = 32 ≥ 30)\nt = (15.65 − 16.0) / (0.85/√32) = −0.35 / 0.15026 ≈ −2.329, df = 32 − 1 = 31", skills: ["t-stat", "df"]},
+        {id: "o11c", label: "(c)", text: "Given that the resulting p-value is approximately 0.0133, state your statistical decision and conclusion in context.",
+          fields: [{k: "dec", type: "choice", label: "Decision at α = 0.01", opts: [["reject", "Reject H₀"], ["fail", "Fail to reject H₀"], ["accept", "Accept H₀"]], ans: "fail", fb: {reject: {why: "α here is 0.01, and 0.0133 > 0.01.", matters: "Compare with the α given in THIS question, not 0.05.", check: "p-value > α → fail to reject H₀.", tag: "alpha"}, accept: {why: "We never “accept” H₀. Failing to reject is not proof that H₀ is true.", check: "Write “fail to reject H₀”.", tag: "accept"}}},
+            {k: "w", type: "written", label: "Conclusion in context (by hand)"}],
+          rubric: ["Compares: 0.0133 > α = 0.01.", "Says “fail to reject H₀” (never “accept H₀”).", "Concludes there is NOT convincing evidence that the true mean amount of cereal in all boxes is less than 16.0 ounces (context + direction)."],
+          key: "Since p-value = 0.0133 > α = 0.01, fail to reject H₀. At the 1% significance level, there is not convincing statistical evidence that the boxes contain an average of less than 16.0 ounces of cereal.", skills: ["decision", "conclusion"]}
+      ]},
+    {id: "o12", n: 12, title: "True or False — Hypothesis Testing", topic: "ht-decision",
+      text: "Determine whether each statement is True or False.",
+      parts: [
+        {id: "o12a", label: "(a)", text: "True / False: The null hypothesis (H₀) and alternative hypothesis (Hₐ) are always statements about sample statistics such as x̄ or p̂.",
+          fields: [{k: "tf", type: "choice", label: "", opts: [["F", "False"], ["T", "True"]], ans: "F", fb: {T: {why: "Hypotheses are about the unknown POPULATION parameters (μ or p). We already know x̄ and p̂ — they come from our sample.", check: "Hypotheses use μ and p."}}}],
+          key: "False: Hypotheses are always written about unknown population parameters (such as μ or p), never sample statistics.", skills: ["hypotheses"]},
+        {id: "o12b", label: "(b)", text: "True / False: If the p-value is greater than the significance level α, we fail to reject H₀, which proves that the null hypothesis is true.",
+          fields: [{k: "tf", type: "choice", label: "", opts: [["F", "False"], ["T", "True"]], ans: "F", fb: {T: {why: "Failing to reject only means the evidence for Hₐ is not strong enough. It never proves H₀.", check: "“Not enough evidence” ≠ “proof”."}}}],
+          key: "False: Failing to reject H₀ means there is insufficient evidence to support Hₐ; it never proves that H₀ is true.", skills: ["decision"]},
+        {id: "o12c", label: "(c)", text: "True / False: For the same test statistic, a two-tailed alternative hypothesis (≠) produces a p-value that is twice as large as the corresponding one-tailed test.",
+          fields: [{k: "tf", type: "choice", label: "", opts: [["T", "True"], ["F", "False"]], ans: "T", fb: {F: {why: "A two-tailed test counts results this extreme in BOTH directions, so it doubles the one-tail area.", check: "Two-tailed p-value = 2 × (one-tail area)."}}}],
+          key: "True: Because a two-tailed test accounts for extreme values in both directions (< and >) under a symmetric null distribution, its p-value doubles the single-tail area.", skills: ["p-value"]}
+      ]}
+  ]
+};

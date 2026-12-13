@@ -56,18 +56,46 @@
   }
   function data(b) {
     var size = (localStorage.getItem("finalsHQ.v1") || "").length;
-    b.innerHTML = '<div class="grid g2"><div class="card"><h2>Backup & transfer</h2><p class="small">Your data lives only in this browser on this device (' + Math.round(size / 1024) + ' KB). To move to your iPad: Export here → AirDrop/email the file → open Finals HQ on the iPad → Import.</p><div class="row"><button class="btn primary" id="exp">Export backup (.json)</button><label class="btn">Import backup<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="tiny muted">Import replaces all data in this browser with the file’s contents.</p></div>' +
-      '<div class="card"><h2>Reset one area</h2><p class="small muted">Everything else stays.</p><div class="row">' + [["stats", "Statistics practice"], ["prog", "Programming (Coding Gym) progress"], ["timer", "Timer history"], ["plan", "Plan, deadlines & calendar"]].map(function (x) { return '<button class="btn sm danger" data-rs="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '</div><div class="sep"></div><button class="btn danger" data-rs="all">Reset everything</button></div>' +
+    b.innerHTML = '<div class="grid g2"><div class="card"><h2>Backup & move between devices</h2><p class="small">Your progress lives in this browser (' + Math.round(size / 1024) + ' KB of progress, plus handwriting in this browser\'s database). Laptop ⇄ iPad: <strong>Export a full backup</strong> on one → AirDrop / Files / email it → on the other, <strong>Import & merge</strong>. Merging never erases anything on this device: you see a preview first and a recovery snapshot is saved automatically.</p>' +
+      '<div class="row"><button class="btn primary" id="fullExp">⬇ Export full backup (progress + handwriting)</button><label class="btn">⬆ Import & merge a backup<input type="file" id="mergeImp" accept="application/json,.json" hidden></label></div>' +
+      '<p class="tiny muted" id="stInfo"></p><div class="notice small">iPad / Safari can delete website data after about 7 days without a visit unless Finals HQ is added to the Home Screen. Export a full backup regularly — it is the only copy that can\'t be evicted.</div><button class="btn sm" id="persistBtn">Ask the browser to keep my data (persistent storage)</button></div>' +
+      '<div class="card"><h2>Recovery snapshots</h2><p class="small">Saved automatically before data updates, imports, restores and resets. Restoring one also saves a snapshot of the current state first, so it can be undone.</p><div id="snapList" class="small muted">Loading…</div></div>' +
+      '<div class="card"><h2>Reset one area</h2><p class="small muted">Everything else stays. A recovery snapshot is saved first.</p><div class="row">' + [["stats", "Statistics practice"], ["prog", "Programming (Coding Gym) progress"], ["timer", "Timer history"], ["plan", "Plan, deadlines & calendar"]].map(function (x) { return '<button class="btn sm danger" data-rs="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '</div><div class="sep"></div><button class="btn danger" data-rs="all">Reset everything</button></div>' +
       '<div class="card"><h2>Semester</h2><label class="chk"><input type="checkbox" id="semDone"' + (F.S.semesterDone ? " checked" : "") + "><span>Mark the semester complete 🎓</span></label></div></div>";
-    b.querySelector("#exp").onclick = function () {
-      var blob = new Blob([F.store.exportJSON()], {type: "application/json"}), a = document.createElement("a");
-      a.href = URL.createObjectURL(blob); a.download = "finals-hq-backup-" + U.today() + ".json"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    };
-    b.querySelector("#imp").onchange = function () {
-      var f = this.files[0]; if (!f) return; var rd = new FileReader();
-      rd.onload = function () { F.ui.confirm("Replace ALL data in this browser with “" + f.name + "”?", function () { try { F.store.importJSON(rd.result); F.applyTheme(); F.ui.toast("Backup imported", "good"); F.go("#/dashboard"); } catch (e) { F.ui.toast(e.message, "bad"); } }); };
+    b.querySelector("#fullExp").onclick = function () { var btn = this; btn.disabled = true; F.Sync.download().then(function (r) { F.ui.toast("Backup ready: " + Math.round(r.size / 1024) + " KB, " + r.ink + " handwritten pages.", "good"); }, function (e) { F.ui.toast("Export failed: " + e.message, "bad"); }).then(function () { btn.disabled = false; }); };
+    b.querySelector("#mergeImp").onchange = function () {
+      var f = this.files[0]; this.value = ""; if (!f) return; var rd = new FileReader();
+      rd.onload = function () { var p; try { p = F.Sync.parse(rd.result); } catch (e) { F.ui.toast(e.message, "bad"); return; } preview(f.name, p); };
       rd.readAsText(f);
     };
+    F.DB.estimate().then(function (e) { if (e && e.usage != null) b.querySelector("#stInfo").textContent = "Browser storage used by this site: " + Math.round(e.usage / 1024) + " KB" + (e.quota ? " of about " + Math.round(e.quota / 1048576) + " MB available." : "."); });
+    b.querySelector("#persistBtn").onclick = function () { F.DB.persist().then(function (ok) { F.ui.toast(ok ? "The browser will keep this site's data." : "The browser did not grant persistent storage (common in Safari). Keep exporting backups — or add Finals HQ to the Home Screen.", ok ? "good" : ""); }); };
+    function snaps() {
+      F.DB.all("snap").then(function (list) {
+        list.sort(function (a, c) { return c.ts - a.ts; });
+        var el = b.querySelector("#snapList");
+        el.innerHTML = list.length ? '<table class="tbl"><tbody>' + list.map(function (s) { return "<tr><td>" + U.esc(new Date(s.ts).toLocaleString()) + "</td><td>" + U.esc(s.why) + "</td><td>" + Math.round(s.size / 1024) + " KB" + (s.inkCount ? " + " + s.inkCount + " pages" : "") + '</td><td><button class="btn sm" data-snr="' + s.id + '">Restore</button></td></tr>'; }).join("") + "</tbody></table>" : "No snapshots yet.";
+        el.querySelectorAll("[data-snr]").forEach(function (x) { x.onclick = function () { F.ui.confirm("Restore this snapshot? Your current data is saved as a new snapshot first, so you can undo this.", function () { F.Sync.restore(x.getAttribute("data-snr")).then(function () { F.applyTheme(); F.ui.toast("Snapshot restored.", "good"); F.render(); }, function (e) { F.ui.toast(e.message, "bad"); }); }); }; });
+      }, function (e) { b.querySelector("#snapList").textContent = "Snapshots unavailable: " + e.message; });
+    }
+    snaps();
+    function preview(name, p) {
+      var plan = F.Sync.plan(p);
+      F.Sync.inkPlan(p).then(function (ip) {
+        var r = plan.rep, h = '<p class="small"><strong>' + U.esc(name) + "</strong> — " + U.esc(p.kind) + (p.created ? " · made " + U.esc(new Date(p.created).toLocaleString()) : "") + (p.device ? (p.device === F.S.deviceId ? " · <strong>from this same device</strong>" : " · from another device") : "") + "</p>";
+        h += "<h4>Will be added</h4>" + (r.added.length ? "<ul class=\"small\">" + r.added.map(function (a) { return "<li>" + U.esc(a.path) + ": " + a.n + " new</li>"; }).join("") + "</ul>" : '<p class="small muted">Nothing new (everything in the file is already here).</p>');
+        h += '<p class="small">Handwritten pages: ' + ip.add.length + " new · " + ip.same + " already here" + (ip.copies.length ? " · " + ip.copies.length + " kept as conflict copies (both versions saved)" : "") + (ip.keptLocked ? " · " + ip.keptLocked + " submitted pages kept unchanged" : "") + "</p>";
+        if (r.auto.length) h += "<h4>Combined automatically</h4><ul class=\"small\">" + r.auto.slice(0, 12).map(function (a) { return "<li>" + U.esc(a) + "</li>"; }).join("") + "</ul>";
+        if (r.conflicts.length) h += "<h4>Different on the two devices</h4><p class=\"tiny muted\">This device's value is kept unless you tick “use imported”.</p><div class=\"small\" style=\"max-height:220px;overflow:auto\">" + r.conflicts.map(function (c, i) { return '<label style="display:block;padding:.2rem 0"><input type="checkbox" data-cf="' + i + '"> use imported — <code>' + U.esc(c.path) + "</code>: here <code>" + U.esc(JSON.stringify(c.local)).slice(0, 60) + "</code> · imported <code>" + U.esc(JSON.stringify(c.remote)).slice(0, 60) + "</code></label>"; }).join("") + "</div>";
+        h += '<p class="tiny muted">Nothing on this device is deleted. Progress counters are combined without double counting. A recovery snapshot (including handwriting) is saved before anything changes.</p><div class="row end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="doMerge">Merge into this device</button></div>';
+        var m = F.ui.modal("Import preview", h, {wide: true});
+        m.el.querySelector("#doMerge").onclick = function () {
+          var ch = []; m.el.querySelectorAll("[data-cf]").forEach(function (c) { if (c.checked) ch.push(+c.getAttribute("data-cf")); });
+          this.disabled = true;
+          F.Sync.apply(p, plan, ip, ch).then(function (res) { m.close(); F.applyTheme(); F.ui.toast("Merged ✓ — " + res.inkAdded + " handwritten pages added" + (res.copies ? ", " + res.copies + " conflict copies kept" : "") + ". A recovery snapshot was saved first.", "good"); F.render(); }, function (e) { m.close(); F.ui.toast("Import failed, nothing was changed: " + e.message, "bad"); });
+        };
+      });
+    }
     b.querySelectorAll("[data-rs]").forEach(function (x) { x.onclick = function () { var k = x.getAttribute("data-rs"); F.ui.confirm(k === "all" ? "Delete ALL Finals HQ data in this browser? This cannot be undone (export a backup first)." : "Reset “" + x.textContent + "”? This cannot be undone.", function () { F.store.resetSubject(k); F.applyTheme(); F.ui.toast("Reset done"); F.render(); }); }; });
     b.querySelector("#semDone").onchange = function () { F.S.semesterDone = this.checked; F.store.save(); if (this.checked) F.ui.toast("Congratulations on finishing the semester! 🎉", "good"); };
   }

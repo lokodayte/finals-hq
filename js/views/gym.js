@@ -7,7 +7,9 @@
   var MODES = {endless: "Endless practice", weak: "Weakness mode", topic: "Topic practice", review: "Professor's Review", debug: "Debugging", diag: "Coding diagnostic"};
   var KIND = {line: "Write one line", code: "Write code", debug: "Fix the bug", script: "IDLE statements"};
   var SECTIONS = {1: "Hashing & passwords", 2: "Classes & inheritance", 3: "Marist Exchange methods (review's simplified rows)", 4: "IDLE shell statements (real baseline code)", 5: "Files"};
-  var TABS = [["home", "Home"], ["code", "Code"], ["review", "Professor's review"], ["exam", "Exam simulation"], ["shell", "IDLE shell"], ["stats", "Mistakes & stats"], ["data", "Reference"]];
+  var TABS = [["home", "Home"], ["code", "Code"], ["first", "First attempt"], ["trace", "Mental execution"], ["paper", "Handwritten"], ["pexam", "Paper finals"], ["review", "Professor's review"], ["exam", "Exam simulation"], ["shell", "IDLE shell"], ["ready", "Readiness"], ["stats", "Mistakes & stats"], ["data", "Reference"]];
+  /* views that could run code, show hints or solutions — blocked while a paper final is in progress */
+  var BLOCK_IN_PAPER = {code: 1, first: 1, trace: 1, paper: 1, review: 1, exam: 1, shell: 1, stats: 1, sessdone: 1};
   var GRADING = false, SH = {scn: "fresh", log: [], hist: [], hi: 0, gen: -1, more: false, insp: true, busy: false};
 
   function esc(s) { return U.esc(s); }
@@ -34,12 +36,13 @@
 
   /* ---------------------------------------------------------------- page frame */
   function header(v) {
-    var compact = v === "code" || v === "exam" || v === "shell", h = "";
+    var compact = v === "code" || v === "exam" || v === "shell" || v === "first" || v === "paper" || v === "pexam", h = "";
     if (compact) h += '<div class="gx-head"><h1 class="sr-only">Programming — Python Coding Gym</h1>';
     else h += '<div class="page-h"><div><h1>Programming — Python Coding Gym</h1><p class="muted small">Write real Python, run it, and get test results in seconds. Short, rule-based feedback — no AI tutor.</p></div><span class="py-pill" id="pyPill"></span></div>';
     var tabs = '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<a role="tab" class="tab' + (t[0] === v ? " on" : "") + '" aria-selected="' + (t[0] === v) + '" href="#/prog?v=' + t[0] + '">' + t[1] + "</a>"; }).join("") + "</div>";
     h = compact ? h + tabs + '<span class="py-pill" id="pyPill"></span></div>' : h + tabs;
     if (st().activeExam && v !== "exam") h += '<div class="notice info">An exam simulation is running and its timer keeps going. <a href="#/prog?v=exam">Return to the exam →</a></div>';
+    if (st().activePaper && v !== "pexam") h += '<div class="notice warn">A paper final is in progress. <a href="#/prog?v=pexam">Return to the exam →</a></div>';
     return h;
   }
   function wirePill(el, fns) {
@@ -60,7 +63,14 @@
     G.st();
     var v = q.v || "home", fns = [];
     setCleanup(fns);
-    var fn = {home: home, code: code, review: review, exam: exam, shell: shell, stats: stats, data: data}[v] || home;
+    if (st().activePaper && BLOCK_IN_PAPER[v]) { el.innerHTML = header(v) + '<div class="card"><h2>Not available during the paper final</h2><p class="small">Running code, hints, solutions and practice are locked until you submit. The official reference sheet stays available.</p><div class="row"><a class="btn primary" href="#/prog?v=pexam">Return to the exam</a><a class="btn" href="#/prog?v=data">Reference sheet</a></div></div>'; return; }
+    if (q.startsess != null) { // start a finite session from a link, then drop the parameter from the address
+      var kind = {code: "code", first: "first", trace: "trace", paper: "paper"}[v] || "code";
+      G.sessStart(kind, +q.startsess, q.mode || null, q.topic || null);
+      history.replaceState(null, "", location.hash.replace(/&startsess=\d+/, ""));
+    }
+    var P = F.gymPaper || {};
+    var fn = {home: home, code: code, review: review, exam: exam, shell: shell, stats: stats, data: data, first: P.first, trace: P.trace, paper: P.paper, pexam: P.pexam, ready: P.ready, sessdone: P.sessdone}[v] || home;
     fn(el, q, fns);
     wirePill(el, fns);
   };
@@ -74,6 +84,14 @@
       '<div class="row"><a class="btn primary big" href="' + (cont ? hashFor(g.curMode || "endless", g.curTopic, g.cur) : hashFor("endless")) + '">' + (cont ? "Continue coding →" : "Start coding →") + "</a>" +
       (!s.diagDone ? '<a class="btn" href="#/prog?v=code&mode=diag">Take the 8-problem diagnostic</a>' : "") + "</div></div>" +
       '<div class="gym-kpis">' + kpi(s.solved, "exercises solved") + kpi(s.indepPct + "%", "of them without help") + kpi(s.reviewDone + "/" + s.reviewTotal, "review questions solved alone") + kpi(s.streak, "day streak") + kpi(U.dur(s.today), "coding today") + "</div></div>";
+    h += '<h2 class="section-t">Your exam is on paper — practise in stages</h2>' + F.ui.tiles([
+      {ico: "1️⃣", title: "Executable practice", sub: "Write, run, test (below)", href: hashFor("endless")},
+      {ico: "2️⃣", title: "First attempt", sub: "No Run or hints before you submit", href: "#/prog?v=first", main: true},
+      {ico: "🧠", title: "Mental execution", sub: "Predict output, values, errors", href: "#/prog?v=trace", main: true},
+      {ico: "✍️", title: "Handwritten code", sub: "Apple Pencil, all 22 review questions", href: "#/prog?v=paper", main: true},
+      {ico: "📄", title: "Paper mock finals", sub: "Timed, locked on submit", href: "#/prog?v=pexam", main: true},
+      {ico: "📈", title: "Readiness", sub: "Four separate measures", href: "#/prog?v=ready"}
+    ], "sm");
     h += '<h2 class="section-t">Modes</h2>' + F.ui.tiles([
       {ico: "♾️", title: "Endless", sub: "Adaptive. The default.", href: hashFor("endless")},
       {ico: "🎯", title: "Weak spots", sub: "Topics you fail most", href: hashFor("weak")},
@@ -92,13 +110,13 @@
       }).join("") + "</tbody></table></div>" +
       '<p class="tiny muted">Levels change by themselves: 3 different exercises solved without help at your level → level up. Two struggles (solution viewed, 4 failed submits, or skipping after 2 fails) → level down. You can set any level here.</p></div>';
     h += '<div class="card"><div class="card-h"><h2>Progress data</h2><span class="tiny muted">Saved in this browser. Only Programming progress — Statistics is not touched.</span></div><div class="row">' +
-      '<button class="btn" data-a="export">⬇ Export progress (JSON)</button><label class="btn">⬆ Import progress<input type="file" accept=".json,application/json" hidden id="gymImport"></label>' +
+      '<button class="btn" data-a="export">⬇ Export progress (JSON)</button><a class="btn" href="#/settings?tab=data">⬆ Import & merge (Settings)</a>' +
       '<button class="btn danger" data-a="reset">Reset Programming progress…</button></div>' +
       '<p class="tiny muted">Python runs in your browser (Pyodide, downloaded once from cdn.jsdelivr.net). No account, no server, no AI service.</p></div>';
     el.innerHTML = h;
     el.querySelectorAll("[data-lv]").forEach(function (s) { s.onchange = function () { G.setLevel(s.getAttribute("data-lv"), +s.value); F.ui.toast(G.topicName(s.getAttribute("data-lv")) + " set to Level " + s.value); F.render(); }; });
     el.querySelector('[data-a="export"]').onclick = function () { download("finals-hq-coding-gym-" + U.today() + ".json", F.store.exportGym()); };
-    el.querySelector("#gymImport").onchange = function (e) {
+    if (el.querySelector("#gymImport")) el.querySelector("#gymImport").onchange = function (e) {
       var f = e.target.files[0]; if (!f) return; var rd = new FileReader();
       rd.onload = function () { F.ui.confirm("Replace your current Coding Gym progress with the progress in “" + f.name + "”?", function () { try { F.store.importGym(rd.result); F.ui.toast("Coding Gym progress imported.", "good"); F.render(); } catch (err) { F.ui.toast(err.message, "bad"); } }); };
       rd.readAsText(f);
@@ -160,6 +178,7 @@
     h += '<h2 class="gx-title">' + esc(x.title) + "</h2>";
     if (o.why) h += '<div class="tiny muted">Why this one: ' + esc(o.why) + "</div>";
     h += '<div class="gx-prompt">' + md(x.prompt) + "</div>";
+    if (F.gymBrief) h += F.gymBrief.html(x, {noExample: !!x.example});
     if (x.example) h += '<div class="small">' + md(x.example) + "</div>";
     if (x.orig) h += F.ui.more("Professor's original wording", '<pre class="gx-orig">' + esc(x.orig) + "</pre>", !!o.exam);
     if (x.note) h += '<div class="notice small">' + md(x.note) + "</div>";
@@ -320,6 +339,7 @@
       }).catch(showErr).then(function () { setBusy(false); });
     }
     function onPass(r) {
+      if (!o.exam && o.mode !== "diag" && G.sessMark) { G.sessMark("code", x.id, "pass", r.indep); var sb = host.ownerDocument.querySelector(".gsess"); if (sb && F.gymPaper) sb.outerHTML = F.gymPaper.sessBar("code"); }
       var nb = btn("next"); if (nb) { nb.hidden = false; nb.focus(); }
       var sk = btn("skip") || btn("giveup"); if (sk) sk.hidden = true;
       if (o.mode === "diag") { var rr = G.rec(x.id); G.diagResult(x.id, r.indep && rr.att.fails <= 1 ? "indep" : "late"); }
@@ -328,6 +348,7 @@
     }
     fns.push(function () { clearTimeout(advTimer); });
     function goNext() {
+      if (G.sessFull && G.sessFull("code")) { F.go("#/prog?v=sessdone&kind=code"); return; }
       var nid = G.next(o.mode, {topic: o.topic, exclude: [x.id]});
       g.nextWhy = nid ? {id: nid, why: G.lastWhy || null} : null; G.lastWhy = null;
       F.go(nid ? hashFor(o.mode, o.topic, nid) : hashFor(o.mode, o.topic) + "&done=1");
@@ -345,7 +366,7 @@
         else if (a === "focus") { document.body.classList.toggle("gym-focus"); setTimeout(api.refresh, 30); }
         else if (a === "ref") toggleRef();
         else if (a === "next") goNext();
-        else if (a === "skip") { G.onSkip(x.id); goNext(); }
+        else if (a === "skip") { G.onSkip(x.id); if (G.sessMark) G.sessMark("code", x.id, "skip", false); goNext(); }
         else if (a === "giveup") { G.diagResult(x.id, "fail"); G.onSkip(x.id); goNext(); }
       };
       if (a === "auto") b.onchange = function () { g.settings.autoAdvance = b.checked; F.store.saveSoon(); };
@@ -384,7 +405,7 @@
     var top = '<div class="gx-top row between"><div class="row"><strong>' + esc(MODES[mode]) + (mode === "topic" ? ": " + esc(G.topicName(topic)) : "") + "</strong>" +
       (mode === "diag" ? '<span class="tiny muted">Problem ' + (Object.keys(g.diag.res).length + 1) + " of " + G.diagList().length + "</span>" : '<span class="tiny muted">' + esc(G.topicName(G.topicOf(x))) + " · your level " + G.level(G.topicOf(x)) + "</span>") + "</div>" +
       '<div class="row tiny"><a href="' + hashFor("endless") + '">Endless</a>·<a href="' + hashFor("weak") + '">Weak spots</a>·<a href="' + hashFor("debug") + '">Debugging</a>·<a href="#/prog?v=review">Review</a></div></div>';
-    el.innerHTML = header("code") + top + '<div id="ws"></div>';
+    el.innerHTML = header("code") + (mode !== "diag" && F.gymPaper ? F.gymPaper.sessBar("code", mode) : "") + top + '<div id="ws"></div>';
     workspace(el.querySelector("#ws"), x, {mode: mode, topic: topic, why: why, initial: g.drafts[id] != null ? g.drafts[id] : null,
       save: function (v) { if (v === starterRaw(x)) delete g.drafts[id]; else g.drafts[id] = v; F.store.saveSoon(); }}, fns);
     /* active coding time: counts only while you are typing/clicking here (idle > 90 s is not counted) */
@@ -637,4 +658,6 @@
       '<p class="tiny muted">Behaviour notes come from reading the professor\'s baseline file. ShowLandingPage, buy_item and remove_account are only in the specification, not in that file — Finals HQ adds practice versions (orange notes), and their printed messages are Finals HQ\'s own wording.</p></div></div>';
     refPanel(el.querySelector("#refPage"), "baseline", false, {});
   }
+  /* shared with js/views/progpaper.js (handwritten, first-attempt, mental execution, paper finals) */
+  F.gymUI = {header: header, refPanel: refPanel, probHtml: probHtml, starterRaw: starterRaw, solCode: solCode, codeOf: codeOf, hashFor: hashFor, wirePill: wirePill, errHtml: errHtml, testsHtml: testsHtml, failHtml: failHtml, loadText: loadText, SECTIONS: SECTIONS, KIND: KIND, kpi: kpi};
 })();

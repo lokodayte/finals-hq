@@ -36,7 +36,14 @@
   function fresh() {
     return {v: 1, created: Date.now(), n: 0, levels: {}, manual: {}, sinceLevel: {}, ex: {}, log: [], queue: [], served: [], drafts: {},
       time: {}, diag: {done: false, res: {}}, exams: [], activeExam: null, focus: null, cur: null,
-      settings: {font: 15, autoAdvance: false, refOpen: false, refW: 380, refTab: "sigs", strictExam: false, examMin: 60}};
+      settings: {font: 15, autoAdvance: false, refOpen: false, refW: 380, refTab: "sigs", strictExam: false, examMin: 60, sessLen: 10},
+      /* added in the handwriting update (all additive): */
+      timeDev: null,      // {deviceId: {day: seconds}} — g.time is their sum (lets laptop + iPad backups merge without double counting)
+      fa: [],             // First-Attempt coding: [{id, ex, ts, dev, code, pass, p, tot, tags, pred, fixes:[{ts, code, pass, p, tot}]}]
+      trace: [],          // Mental execution answers: [{id, t (task id), ts, dev, ok, score, ans}]
+      paper: [],          // Handwritten answers: [{id, ex, ts, dev, ink, mode, exam, tr:{code, exact, ts, p, tot, pass, tags}, rub:{}, selfScore, ai}]
+      pexams: [], activePaper: null,
+      sess: null, sessHist: []}; // finite sessions
   }
   G.ensure = function (S) {
     if (!S.gym || typeof S.gym !== "object") S.gym = fresh();
@@ -45,6 +52,40 @@
     Object.keys(b.settings).forEach(function (k) { if (g.settings[k] === undefined) g.settings[k] = b.settings[k]; });
     G.TOPICS.forEach(function (t) { if (!g.levels[t]) g.levels[t] = 2; if (!g.sinceLevel[t]) g.sinceLevel[t] = {indep: [], struggles: 0}; });
     if (g.log.length > 4000) g.log = g.log.slice(-4000);
+    if (!g.timeDev || typeof g.timeDev !== "object") { // migrate: existing time belongs to this device
+      g.timeDev = {}; var dev = S.deviceId || "this-device"; g.timeDev[dev] = {};
+      Object.keys(g.time || {}).forEach(function (d) { g.timeDev[dev][d] = g.time[d]; });
+    }
+  };
+  /* ---------------------------------------------------------------- finite sessions (one per kind: code, first, trace, paper)
+     A session has a fixed length chosen at the start (default 10; 0 = unlimited). Mistakes never extend it. */
+  G.SESS_KINDS = {code: "Coding practice", first: "First-attempt coding", trace: "Mental execution", paper: "Handwritten practice"};
+  function sessMap() { var g = G.st(); if (!g.sess || typeof g.sess !== "object" || Array.isArray(g.sess)) g.sess = {}; return g.sess; }
+  G.sess = function (kind) { var s = sessMap()[kind]; return s && !s.end ? s : null; };
+  G.sessStart = function (kind, size, mode, topic) {
+    var m = sessMap(), old = m[kind];
+    if (old && !old.end) G.sessEnd(kind);
+    m[kind] = {id: U.uid("gs"), kind: kind, mode: mode || null, topic: topic || null, size: size == null ? (G.st().settings.sessLen || 10) : +size, start: Date.now(), dev: F.S.deviceId, items: []};
+    save(); return m[kind];
+  };
+  /* res: pass | fail | skip | ok | wrong | submitted ; counts each exercise once per session (repeats don't inflate) */
+  G.sessMark = function (kind, id, res, indep) {
+    var s = G.sess(kind); if (!s) return null;
+    var it = s.items.filter(function (i) { return i.id === id; })[0];
+    if (it) { if (res === "pass" || res === "ok") { it.res = res; it.indep = it.indep || !!indep; } }
+    else s.items.push({id: id, res: res, indep: !!indep, ts: Date.now()});
+    save(); return s;
+  };
+  G.sessFull = function (kind) { var s = G.sess(kind); return !!(s && s.size && s.items.length >= s.size); };
+  G.sessEnd = function (kind) {
+    var s = sessMap()[kind]; if (!s || s.end) return s;
+    s.end = Date.now(); var g = G.st(); g.sessHist.push(s); if (g.sessHist.length > 300) g.sessHist = g.sessHist.slice(-300); save(); return s;
+  };
+  /* g.time[day] = sum over devices (recomputed after a merge) */
+  G.recomputeTime = function () {
+    var g = G.st(), t = {};
+    Object.keys(g.timeDev).forEach(function (dev) { var m = g.timeDev[dev]; Object.keys(m).forEach(function (d) { t[d] = (t[d] || 0) + m[d]; }); });
+    g.time = t;
   };
   G.st = function () { if (!F.S.gym) G.ensure(F.S); return F.S.gym; };
   function save() { F.store.saveSoon(); }
@@ -261,7 +302,11 @@
     while (days[d]) { n++; d = U.addDays(d, -1); }
     return n;
   };
-  G.tick = function (sec) { var g = G.st(), d = U.today(); g.time[d] = (g.time[d] || 0) + sec; save(); };
+  G.tick = function (sec) {
+    var g = G.st(), d = U.today(), dev = F.S.deviceId || "this-device";
+    var m = g.timeDev[dev] || (g.timeDev[dev] = {}); m[d] = (m[d] || 0) + sec;
+    g.time[d] = (g.time[d] || 0) + sec; save();
+  };
   G.activeMinutes = function (day) { var g = G.st(); if (day) return Math.round((g.time[day] || 0) / 60); return Math.round(Object.keys(g.time).reduce(function (s, k) { return s + g.time[k]; }, 0) / 60); };
   G.summary = function () {
     var g = G.st(), ids = Object.keys(g.ex), solved = 0, indep = 0;

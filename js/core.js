@@ -110,7 +110,7 @@ window.FHQ = window.FHQ || {};
       tasks: JSON.parse(JSON.stringify(F.defaultTasks)),
       attempts: [], examHistory: [], activeExam: null,
       mistakes: {}, cards: {}, customCards: [], sessions: [], timer: null,
-      gym: null, archived: null,
+      gym: null, archived: null, wb: null, deviceId: null,
       starred: {}, notes: {}, log: [], semesterDone: false
     };
   }
@@ -119,7 +119,10 @@ window.FHQ = window.FHQ || {};
      Their saved workspaces (S.phil, S.paper, S.business, S.project) stay in storage untouched; their tasks and
      deadlines are moved to S.archived so the planner no longer schedules them. Old Programming plan tasks that
      pointed to the removed MCQ pages are re-pointed to the Coding Gym. Statistics data is not touched. */
-  var DATA_VERSION = 2;
+  /* v2 → v3 (handwriting workbook update): additive only. Adds a device id (for merging backups from your
+     laptop and iPad), the Statistics workbook store S.wb and new Coding Gym fields (added by F.G.ensure).
+     Nothing is removed, renamed or reset. A full copy of the old data is saved first (see F.store.load). */
+  var DATA_VERSION = 3;
   function migrate(S) {
     var v = +S.v || 1;
     if (v < 2) {
@@ -143,20 +146,54 @@ window.FHQ = window.FHQ || {};
       if (S.timer && gone.indexOf(S.timer.subject) >= 0) S.timer.subject = "general";
       S.v = 2;
     }
+    if (v < 3) {
+      if (!S.deviceId) S.deviceId = U.uid("dev");
+      if (!S.wb || typeof S.wb !== "object") S.wb = null; // created by F.WB.ensure
+      S.migratedV3 = {at: new Date().toISOString(), from: v};
+      S.v = 3;
+    }
+    if (!S.deviceId) S.deviceId = U.uid("dev");
   }
 
-  var S = null;
+  var S = null, holds = [], pendingSave = false;
+  function hold(why) { holds.push(why); }
+  function release(why) { holds = holds.filter(function (h) { return h !== why; }); if (!holds.length && pendingSave) { pendingSave = false; F.store.save(); } }
+  /* Snapshot (IndexedDB) first; if IndexedDB is unavailable, a copy under a separate localStorage key. */
+  function backupBeforeMigration(raw, fromV) {
+    hold("migration"); pendingSave = true; // write the migrated data once the copy is safe
+    var label = "Automatic backup before the data update (version " + fromV + " → " + DATA_VERSION + ")";
+    function fallback(err) {
+      try { localStorage.setItem(KEY + ".backup-v" + fromV, raw); F.store.migrationBackup = "localStorage"; }
+      catch (e) { F.store.migrationBackup = "failed: " + (err && err.message || e.message); }
+      release("migration");
+    }
+    try {
+      F.DB.snapshot(label, raw, false).then(function () { F.store.migrationBackup = "snapshot"; release("migration"); }, fallback);
+    } catch (e) { fallback(e); }
+  }
   F.store = {
     load: function () {
-      try { var raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : fresh(); }
-      catch (e) { console.warn("Load failed", e); S = fresh(); }
+      var raw = null;
+      try { raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : fresh(); }
+      catch (e) { console.warn("Load failed", e); S = fresh(); if (raw) { F.store.unreadable = true; backupBeforeMigration(raw, 0); } }
+      // before any migration: keep a recoverable copy of the old data, and don't overwrite it until that copy is safe
+      if (raw && S && (+S.v || 1) < DATA_VERSION) backupBeforeMigration(raw, +S.v || 1);
       var base = fresh(); // add missing keys from newer versions
       Object.keys(base).forEach(function (k) { if (S[k] === undefined) S[k] = base[k]; });
       Object.keys(base.settings).forEach(function (k) { if (S.settings[k] === undefined) S.settings[k] = base.settings[k]; });
       migrate(S);
       F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); return S;
     },
-    save: function () { try { localStorage.setItem(KEY, JSON.stringify(S)); F.store.lastSave = Date.now(); } catch (e) { F.ui.toast("Could not save (storage full?) — export a backup.", "bad"); } },
+    save: function () {
+      if (holds.length) { pendingSave = true; return; }
+      try { localStorage.setItem(KEY, JSON.stringify(S)); F.store.lastSave = Date.now(); F.store.saveError = null; }
+      catch (e) { F.store.saveError = e.message; F.ui.toast("Could not save (storage full?) — export a backup.", "bad"); }
+    },
+    raw: function () { return JSON.stringify(S); },
+    /* used by F.Sync: bring an imported (older) state to the current shape without touching this device's data */
+    migrateCopy: function (state) { var c = JSON.parse(JSON.stringify(state)); migrate(c); return c; },
+    /* used by F.Sync after a merge / restore (a snapshot is always taken before this is called) */
+    replace: function (state) { S = state; F.S = S; migrate(S); if (!S.deviceId) S.deviceId = U.uid("dev"); if (F.G && F.G.ensure) F.G.ensure(S); if (F.WB && F.WB.ensure) F.WB.ensure(); F.store.save(); },
     exportJSON: function () { return JSON.stringify({app: "Finals HQ", exported: new Date().toISOString(), data: S}, null, 1); },
     importJSON: function (text) {
       var o = JSON.parse(text); var d = o && o.data ? o.data : o;
@@ -172,6 +209,7 @@ window.FHQ = window.FHQ || {};
       F.S.gym = g; if (F.G && F.G.ensure) F.G.ensure(F.S); F.store.save();
     },
     resetSubject: function (sub) {
+      try { F.DB.snapshot("Before reset: " + sub, JSON.stringify(S), false); } catch (e) {} // recoverable
       var b = fresh();
       if (sub === "all") { S = b; F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); F.store.save(); return; }
       if (sub === "prog") { S.gym = null; if (F.G && F.G.ensure) F.G.ensure(S); F.store.save(); return; }
