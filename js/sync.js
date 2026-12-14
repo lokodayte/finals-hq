@@ -110,7 +110,11 @@
     g.log = unionArr(g.log, R.log, rep, "Coding Gym activity log").sort(function (a, b) { return a.ts - b.ts; });
     if (g.log.length > 4000) g.log = g.log.slice(-4000);
     g.n = Math.max(g.n || 0, R.n || 0);
-    ["fa", "trace", "paper", "pexams", "sessHist", "exams"].forEach(function (k) { g[k] = unionArr(g[k], R[k], rep, "Coding Gym " + k); });
+    ["fa", "trace", "paper", "pexams", "sessHist"].forEach(function (k) { g[k] = unionArr(g[k], R[k], rep, "Coding Gym " + k); });
+    // exam simulations: "id" is the exam's name (pf1 …), not the attempt — identify an attempt by name + time, so two attempts at the same exam both stay
+    var have = {}, nx = 0; g.exams = g.exams || []; g.exams.forEach(function (e) { have[F.Rec.gymExamKey(e)] = 1; });
+    (R.exams || []).forEach(function (e) { var k = F.Rec.gymExamKey(e); if (!have[k]) { have[k] = 1; g.exams.push(clone(e)); nx++; } });
+    if (nx) rep.added.push({path: "Coding Gym exam simulations", n: nx});
     // study time: per device, per day → max (the same device's time is never counted twice)
     var td = g.timeDev || (g.timeDev = {}), tdBefore = J(td);
     if (R.timeDev) Object.keys(R.timeDev).forEach(function (dev) { var m = td[dev] || (td[dev] = {}); Object.keys(R.timeDev[dev]).forEach(function (d) { m[d] = Math.max(m[d] || 0, R.timeDev[dev][d]); }); });
@@ -140,7 +144,8 @@
     if (!R) return L; if (!L) { rep.added.push({path: "Statistics workbook (all)", n: 1}); return clone(R); }
     ["att", "exams", "sessHist"].forEach(function (k) { L[k] = unionArr(L[k], R[k], rep, "Statistics " + k); });
     L.seen = L.seen || {}; Object.keys(R.seen || {}).forEach(function (q) { L.seen[q] = Math.max(L.seen[q] || 0, R.seen[q]); });
-    L.drafts = L.drafts || {}; Object.keys(R.drafts || {}).forEach(function (k) { if (!L.drafts[k] || (R.drafts[k].ts || 0) > (L.drafts[k].ts || 0) && !L.drafts[k].vals) L.drafts[k] = clone(R.drafts[k]); });
+    L.drafts = L.drafts || {}; Object.keys(R.drafts || {}).forEach(function (k) { var l = L.drafts[k], r = R.drafts[k], empty = function (x) { return x == null || x === "" || (typeof x === "object" && !Object.keys(x).some(function (z) { return !empty(x[z]); })); };
+      if (!l || empty(l.vals)) L.drafts[k] = clone(r); else if (r && !empty(r.vals) && J(l.vals) !== J(r.vals)) conflict(rep, "Unfinished answer: " + k, l.vals, r.vals, function (v) { L.drafts[k] = {vals: v, ts: r.ts}; }); });
     return L;
   }
   /* generic: everything else (planner tasks, older Statistics attempts, flashcards, notes, settings…) */

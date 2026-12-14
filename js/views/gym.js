@@ -7,7 +7,7 @@
   var MODES = {endless: "Endless practice", weak: "Weakness mode", topic: "Topic practice", review: "Professor's Review", debug: "Debugging", diag: "Coding diagnostic"};
   var KIND = {line: "Write one line", code: "Write code", debug: "Fix the bug", script: "IDLE statements"};
   var SECTIONS = {1: "Hashing & passwords", 2: "Classes & inheritance", 3: "Marist Exchange methods (review's simplified rows)", 4: "IDLE shell statements (real baseline code)", 5: "Files"};
-  var TABS = [["home", "Home"], ["code", "Code"], ["first", "First attempt"], ["trace", "Mental execution"], ["paper", "Handwritten"], ["pexam", "Paper finals"], ["review", "Professor's review"], ["exam", "Exam simulation"], ["shell", "IDLE shell"], ["ready", "Readiness"], ["stats", "Mistakes & stats"], ["data", "Reference"]];
+  var TABS = [["home", "My steps"], ["code", "Code"], ["review", "Professor's review"], ["paper", "Handwritten"], ["pexam", "Paper finals"], ["tools", "More"]], TSUB = {first: "tools", trace: "tools", exam: "tools", shell: "tools", ready: "tools", stats: "tools", data: "tools", sessdone: "home"};
   /* views that could run code, show hints or solutions — blocked while a paper final is in progress */
   var BLOCK_IN_PAPER = {code: 1, first: 1, trace: 1, paper: 1, review: 1, exam: 1, shell: 1, stats: 1, sessdone: 1};
   var GRADING = false, SH = {scn: "fresh", log: [], hist: [], hi: 0, gen: -1, more: false, insp: true, busy: false};
@@ -38,8 +38,8 @@
   function header(v) {
     var compact = v === "code" || v === "exam" || v === "shell" || v === "first" || v === "paper" || v === "pexam", h = "";
     if (compact) h += '<div class="gx-head"><h1 class="sr-only">Programming — Python Coding Gym</h1>';
-    else h += '<div class="page-h"><div><h1>Programming — Python Coding Gym</h1><p class="muted small">Write real Python, run it, and get test results in seconds. Short, rule-based feedback — no AI tutor.</p></div><span class="py-pill" id="pyPill"></span></div>';
-    var tabs = '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<a role="tab" class="tab' + (t[0] === v ? " on" : "") + '" aria-selected="' + (t[0] === v) + '" href="#/prog?v=' + t[0] + '">' + t[1] + "</a>"; }).join("") + "</div>";
+    else h += '<div class="page-h"><div><h1>Programming — Python Coding Gym</h1><p class="muted small">Four steps to the paper final. You only need the marked one.</p></div><span class="py-pill" id="pyPill"></span></div>';
+    var tabs = '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<a role="tab" class="tab' + (t[0] === (TSUB[v] || v) ? " on" : "") + '" aria-selected="' + (t[0] === (TSUB[v] || v)) + '" href="#/prog?v=' + t[0] + '">' + t[1] + "</a>"; }).join("") + "</div>";
     h = compact ? h + tabs + '<span class="py-pill" id="pyPill"></span></div>' : h + tabs;
     if (st().activeExam && v !== "exam") h += '<div class="notice info">An exam simulation is running and its timer keeps going. <a href="#/prog?v=exam">Return to the exam →</a></div>';
     if (st().activePaper && v !== "pexam") h += '<div class="notice warn">A paper final is in progress. <a href="#/prog?v=pexam">Return to the exam →</a></div>';
@@ -70,7 +70,7 @@
       history.replaceState(null, "", location.hash.replace(/&startsess=\d+/, ""));
     }
     var P = F.gymPaper || {};
-    var fn = {home: home, code: code, review: review, exam: exam, shell: shell, stats: stats, data: data, first: P.first, trace: P.trace, paper: P.paper, pexam: P.pexam, ready: P.ready, sessdone: P.sessdone}[v] || home;
+    var fn = {home: home, tools: tools, code: code, review: review, exam: exam, shell: shell, stats: stats, data: data, first: P.first, trace: P.trace, paper: P.paper, pexam: P.pexam, ready: P.ready, sessdone: P.sessdone}[v] || home;
     fn(el, q, fns);
     wirePill(el, fns);
   };
@@ -78,8 +78,14 @@
   /* ---------------------------------------------------------------- home */
   function kpi(v, l) { return '<div class="gk"><div class="kpi">' + esc(v) + '</div><div class="tiny muted">' + esc(l) + "</div></div>"; }
   function home(el, q, fns) {
-    var s = G.summary(), g = st(), cur = g.cur && G.byId(g.cur), r = cur && G.rec(g.cur), cont = cur && r && r.att && !r.att.done;
-    var h = header("home");
+    var p = F.Coach.coding(), k = p.counts, o = F.Coach.card(p);
+    el.innerHTML = header("home") + (o ? F.pathUI.now(o, "Continue Coding") : '<section class="now s-prog"><h2>Every step is done 🎉</h2><p>Take another paper final if you want more practice, or rest.</p></section>') + '<div class="card"><h2>Your four steps</h2>' + F.pathUI.steps(p) + "</div>" +
+      '<div class="trio"><div><b>' + k.alone + '</b><span>solved on your own</span></div><div><b>' + k.helped + '</b><span>solved with hints or the solution</span></div><div><b>' + k.open + "</b><span>tried, not solved yet</span></div></div>";
+  }
+  /* all modes, levels and data, one click away */
+  function tools(el, q, fns) {
+    var s = G.summary(), cont = false, cur, g = st();
+    var h = header("tools");
     h += '<div class="card gym-hero"><div class="gh-l"><div class="tiny muted">' + (cont ? "Pick up where you left off" : "Adaptive practice across every topic") + "</div><h2>" + (cont ? esc(cur.title) : "Start coding") + "</h2>" +
       '<div class="row"><a class="btn primary big" href="' + (cont ? hashFor(g.curMode || "endless", g.curTopic, g.cur) : hashFor("endless")) + '">' + (cont ? "Continue coding →" : "Start coding →") + "</a>" +
       (!s.diagDone ? '<a class="btn" href="#/prog?v=code&mode=diag">Take the 8-problem diagnostic</a>' : "") + "</div></div>" +
@@ -109,7 +115,7 @@
           "</td><td>" + i.solvedDistinct + "/" + i.total + "</td><td>" + i.indepDistinct + "</td><td>" + (i.attempts ? U.pct(i.failRate) + ' <span class="tiny muted">(' + i.attempts + " submits)</span>" : "—") + '</td><td><a href="' + hashFor("topic", t) + '">Practice</a></td></tr>';
       }).join("") + "</tbody></table></div>" +
       '<p class="tiny muted">Levels change by themselves: 3 different exercises solved without help at your level → level up. Two struggles (solution viewed, 4 failed submits, or skipping after 2 fails) → level down. You can set any level here.</p></div>';
-    h += '<div class="card"><div class="card-h"><h2>Progress data</h2><span class="tiny muted">Saved in this browser. Only Programming progress — Statistics is not touched.</span></div><div class="row">' +
+    h += '<div class="card"><div class="card-h"><h2>Progress data</h2><span class="tiny muted">Only Programming progress — Statistics is not touched.</span></div><div class="row">' +
       '<button class="btn" data-a="export">⬇ Export progress (JSON)</button><a class="btn" href="#/settings?tab=data">⬆ Import & merge (Settings)</a>' +
       '<button class="btn danger" data-a="reset">Reset Programming progress…</button></div>' +
       '<p class="tiny muted">Python runs in your browser (Pyodide, downloaded once from cdn.jsdelivr.net). No account, no server, no AI service.</p></div>';
@@ -121,7 +127,7 @@
       rd.onload = function () { F.ui.confirm("Replace your current Coding Gym progress with the progress in “" + f.name + "”?", function () { try { F.store.importGym(rd.result); F.ui.toast("Coding Gym progress imported.", "good"); F.render(); } catch (err) { F.ui.toast(err.message, "bad"); } }); };
       rd.readAsText(f);
     };
-    el.querySelector('[data-a="reset"]').onclick = function () { F.ui.confirm("Erase ALL Coding Gym progress (levels, solved exercises, drafts, exam results)? Statistics and everything else stay. This can't be undone — export first if unsure.", function () { F.store.resetSubject("prog"); F.ui.toast("Programming progress reset."); F.render(); }); };
+    el.querySelector('[data-a="reset"]').onclick = function () { if (F.Cloud.state.on) { F.ui.toast("Cloud sync is on. Turn it off on the Sync page before you reset anything.", "bad"); return; } F.ui.confirm("Erase ALL Coding Gym progress (levels, solved exercises, drafts, exam results)? Statistics and everything else stay. This can't be undone — export first if unsure.", function () { F.store.resetSubject("prog"); F.ui.toast("Programming progress reset."); F.render(); }); };
   }
 
   /* ---------------------------------------------------------------- reference panel */
@@ -513,7 +519,7 @@
       if (prog) prog.innerHTML = loadText(PY.status(), "Question " + (i + 1) + " of " + ae.qs.length + "…");
       if (!answered) { per.push({id: id, passed: 0, total: x.tests.length, answered: false, code: raw || ""}); i++; return step(); }
       PY.json("tests", {code: codeOf(x, raw), ex: x, which: "all"}).then(function (t) {
-        G.onSubmit(id, t, {mode: "exam"});
+        G.onSubmit(id, t, {mode: "exam", x: ae.id + "@" + ae.start});
         per.push({id: id, passed: t.passed, total: t.total, answered: true, code: raw, tags: t.tags,
           err: t.error ? {type: t.error.type, line: t.error.line, simple: t.error.simple, tip: t.error.tip} : null, fb: (t.feedback || []).map(function (f) { return f.msg; }).slice(0, 2),
           fails: t.results.map(function (r, k) { r._t = x.tests[k]; return r; }).filter(function (r) { return !r.ok; }).slice(0, 3).map(function (r) { return {name: r.name || (r._t && (r._t.call || (r._t.do || "").split("\n")[0])) || "", hidden: r.hidden, err: r.error ? r.error.type + ": " + r.error.simple : null, f: (r.fails || []).slice(0, 2).map(function (f) { return {w: f.what, e: String(f.expected).slice(0, 400), g: String(f.got).slice(0, 400)}; })}; })});
@@ -522,7 +528,7 @@
     }
     function done() {
       var score = per.reduce(function (s, p) { return s + (p.total ? p.passed / p.total : 0); }, 0) / per.length;
-      g.exams.push({id: ae.id, title: ae.title, ts: Date.now(), durMin: ae.durMin, usedSec: Math.round((Math.min(Date.now(), ae.start + ae.durMin * 60000) - ae.start) / 1000), strict: ae.strict, auto: !!auto, score: score, per: per});
+      g.exams.push({id: ae.id, title: ae.title, start: ae.start, ts: Date.now(), durMin: ae.durMin, usedSec: Math.round((Math.min(Date.now(), ae.start + ae.durMin * 60000) - ae.start) / 1000), strict: ae.strict, auto: !!auto, score: score, per: per});
       g.activeExam = null; GRADING = false; F.store.save();
       F.go("#/prog?v=exam&report=" + (g.exams.length - 1));
     }

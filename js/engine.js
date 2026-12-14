@@ -92,7 +92,9 @@
   E.record = function (q, resp, mode) {
     var g = E.gradeQ(q, resp); if (g.score == null) return g;
     var S = F.S, now = Date.now();
-    S.attempts.push({qid: q.id, subject: q.subject, topic: q.topic, score: Math.round(g.score * 1000) / 1000, ts: now, mode: mode, self: g.self});
+    var at = {qid: q.id, subject: q.subject, topic: q.topic, score: Math.round(g.score * 1000) / 1000, ts: now, mode: mode, self: g.self}, ae = S.activeExam;
+    if (ae && ae.mode === mode && ae.qids.indexOf(q.id) >= 0) at.ses = ae.id; // ties the answer to its session (one answer per session, also when two devices submit it)
+    S.attempts.push(at);
     var wrong = g.self ? g.score < 0.6 : g.score < 0.999, m = S.mistakes[q.id];
     if (wrong) {
       var mine = q.parts.map(function (p, i) { return E.answerText(p, resp[i]); }).join(" | ");

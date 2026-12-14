@@ -39,8 +39,8 @@
   var DB = F.DB = {
     open: open,
     get: function (store, id) { return tx(store, "readonly", function (s) { return s.get(id); }); },
-    put: function (store, obj) { return tx(store, "readwrite", function (s) { s.put(obj); return {__v: true}; }); },
-    putMany: function (store, list) { return tx(store, "readwrite", function (s) { list.forEach(function (o) { s.put(o); }); return {__v: list.length}; }); },
+    put: function (store, obj, quiet) { return tx(store, "readwrite", function (s) { s.put(obj); return {__v: true}; }).then(function (x) { if (store === "ink" && !quiet && F.Cloud) F.Cloud.inkChanged(obj.id); return x; }); }, // quiet: written by cloud sync itself
+    putMany: function (store, list) { return tx(store, "readwrite", function (s) { list.forEach(function (o) { s.put(o); }); return {__v: list.length}; }).then(function (x) { if (store === "ink" && F.Cloud) list.forEach(function (o) { F.Cloud.inkChanged(o.id); }); return x; }); },
     del: function (store, id) { return tx(store, "readwrite", function (s) { s.delete(id); return {__v: true}; }); },
     all: function (store) { return tx(store, "readonly", function (s) { return s.getAll(); }); },
     keys: function (store) { return tx(store, "readonly", function (s) { return s.getAllKeys(); }); },
@@ -52,17 +52,17 @@
   /* ---------- recoverable backups ("snapshots") ----------
      A snapshot is a full copy of the localStorage data (and optionally all handwriting) taken before anything
      risky: a data migration, an import, a merge or a restore. The last 12 are kept. */
-  DB.snapshot = function (why, rawState, withInk) {
+  DB.snapshot = function (why, rawState, withInk, keep) { // keep: never removed automatically (made before cloud sync is turned on)
     var id = "snap-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     var p = withInk ? DB.all("ink").catch(function () { return null; }) : Promise.resolve(null);
     return p.then(function (ink) {
-      var o = {id: id, ts: Date.now(), why: why, size: (rawState || "").length, state: rawState, ink: ink, inkCount: ink ? ink.length : null};
+      var o = {id: id, ts: Date.now(), why: why, keep: !!keep, size: (rawState || "").length, state: rawState, ink: ink, inkCount: ink ? ink.length : null};
       return DB.put("snap", o).then(function () { return DB.prune(12); }).then(function () { return o; });
     });
   };
   DB.prune = function (keep) {
     return DB.all("snap").then(function (list) {
-      list.sort(function (a, b) { return b.ts - a.ts; });
+      list = list.filter(function (o) { return !o.keep; }).sort(function (a, b) { return b.ts - a.ts; });
       var gone = list.slice(keep);
       return Promise.all(gone.map(function (o) { return DB.del("snap", o.id); }));
     });

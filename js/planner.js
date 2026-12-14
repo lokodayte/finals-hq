@@ -110,7 +110,9 @@
   T.reset = function () { F.S.timer = null; F.store.save(); T.emit(); };
   T.log = function (minutes, t) {
     if (minutes < 1) return;
-    F.S.sessions.push({id: U.uid("ses"), subject: t.subject, taskId: t.taskId, start: t.startedAt, end: Date.now(), minutes: Math.round(minutes)});
+    var sid = "ses-" + (t.startedAt || Date.now()).toString(36); // the same timer finishing on two devices is one session
+    if (F.S.sessions.some(function (s) { return s.id === sid; })) return;
+    F.S.sessions.push({id: sid, subject: t.subject, taskId: t.taskId, start: t.startedAt, end: Date.now(), minutes: Math.round(minutes)});
     if (t.taskId) { var task = F.S.tasks.filter(function (x) { return x.id === t.taskId; })[0]; if (task) task.actual = (task.actual || 0) + Math.round(minutes); }
   };
   T.stopAndLog = function () { var t = F.S.timer; if (!t) return; if (t.phase === "focus") T.log((t.plannedMs - T.remaining()) / 60000, t); F.S.timer = null; F.store.save(); T.emit(); F.ui.toast("Session saved"); };

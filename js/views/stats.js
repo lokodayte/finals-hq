@@ -1,19 +1,19 @@
 (function () {
   var F = FHQ, U = F.u, E = F.E, sm = F.sm;
-  var TABS = [["home", "Workbook"], ["test", "Practice test"], ["work", "Practice"], ["mock", "Mock finals"], ["guide", "Study guide"], ["results", "Results"], ["ready", "Readiness"], ["notebook", "Notebook"], ["start", "Quick quizzes"], ["formulas", "Formulas"], ["viz", "Visualizer"], ["tables", "Tables"], ["calc", "Calculators"], ["overview", "Exam details"]];
+  var TABS = [["home", "My steps"], ["test", "Practice test"], ["results", "Results & AI"], ["mock", "Mock finals"], ["tools", "More"]];
   /* workbook pages that are not tabs of their own, and which tab they highlight */
-  var SUB = {solve: "work", sessdone: "work", review: "notebook", mreview: "mock", print: "mock"};
+  var SUB = {solve: "home", sessdone: "home", review: "tools", mreview: "mock", print: "mock", work: "tools", guide: "tools", ready: "tools", notebook: "tools", start: "tools", formulas: "tools", viz: "tools", tables: "tools", calc: "tools", overview: "tools"};
   F.views.stats = function (el, q) {
     var tab = q.tab || "home", WV = F.wbViews;
     if (WV && (WV[tab] && tab !== "workspace")) {
       var w = F.WB.ensure(), act = w.active && !w.active.done;
-      el.innerHTML = (tab === "solve" || tab === "review" || tab === "mreview" || (tab === "mock" && act) ? "" : '<div class="page-h no-print"><div><h1>' + F.ui.badge("stats") + ' Statistics — MATH 130</h1><div class="muted small">Handwritten workbook · the professor\'s practice test · mock finals</div></div></div>' + F.ui.tabs(TABS, SUB[tab] || tab, "#/stats")) +
+      el.innerHTML = (tab === "solve" || tab === "review" || tab === "mreview" || (tab === "mock" && act) ? "" : '<div class="page-h no-print"><div><h1>' + F.ui.badge("stats") + ' Statistics — MATH 130</h1><div class="muted small">Six steps to the final. You only need the marked one.</div></div></div>' + F.ui.tabs(TABS, SUB[tab] || tab, "#/stats")) +
         (act && tab !== "mock" && tab !== "print" ? '<div class="notice warn no-print">A mock final is in progress. <a class="btn sm primary" href="#/stats?tab=mock">Return to the exam</a></div>' : "") + '<div id="stBody"></div>';
       if (act && tab !== "mock" && tab !== "print") return;
       WV[tab](el.querySelector("#stBody"), q);
       return;
     }
-    el.innerHTML = '<div class="page-h"><div><h1>' + F.ui.badge("stats") + " Statistics — MATH 130</h1><div class=\"muted small\">Final: Thu Dec 17, 8:00 AM (calendar). Hypothesis testing gets extra focus.</div></div><div class=\"row\"><a class=\"btn primary\" href=\"#/exams?subject=stats\">Practice exams</a></div></div>" + F.ui.tabs(TABS, tab, "#/stats") + '<div id="stBody"></div>';
+    el.innerHTML = '<div class="page-h"><div><h1>' + F.ui.badge("stats") + " Statistics — MATH 130</h1><div class=\"muted small\">Final: Thu Dec 17, 8:00 AM (calendar). Hypothesis testing gets extra focus.</div></div></div>" + F.ui.tabs(TABS, SUB[tab] || tab, "#/stats") + '<div id="stBody"></div>';
     var b = el.querySelector("#stBody");
     ({start: function (b) { F.startPage(b, "stats"); }, overview: overview, viz: viz, formulas: formulas, tables: tables, calc: calc})[tab](b, q);
   };

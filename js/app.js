@@ -61,16 +61,18 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { F.T.tick(); miniUpd(); } });
   F.T.tick(); miniUpd();
 
-  window.addEventListener("hashchange", function () { if (F.pendingSync) { F.pendingSync = false; F.store.load(); } F.render(); var w = document.querySelector(".wrap"); if (w) w.scrollTop = 0; });
-  /* another tab saved: reload + redraw, except in the middle of coding / an exam / the shell (that would wipe the
+  window.addEventListener("hashchange", function () { if (F.pendingSync) { F.pendingSync = false; F.store.refresh(); } F.render(); var w = document.querySelector(".wrap"); if (w) w.scrollTop = 0; });
+  /* another tab saved: take its changes over + redraw, except in the middle of coding / an exam / the shell (that would wipe the
      editor and results) — there the reload waits until you move to another page */
   window.addEventListener("storage", function (e) {
     if (e.key !== "finalsHQ.v1") return;
-    if (F.route.name === "prog" && /^(code|exam|shell)$/.test(F.route.q.v || "")) { F.pendingSync = true; return; }
-    F.store.load(); F.render();
+    if (F.Cloud.busy() || F.route.name === "prog" && /^(code|exam|shell)$/.test(F.route.q.v || "")) { F.pendingSync = true; return; }
+    F.store.refresh(); F.render();
   });
   window.addEventListener("beforeunload", function () { F.store.save(); });
+  if (/^#?(access_token|error|error_description)=/.test(location.hash.replace(/^#\/?/, ""))) history.replaceState(null, "", location.pathname + "#/sync"); // link from a confirmation e-mail
   F.render();
+  F.Cloud.boot();
 
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !/localhost|127\.0\.0\.1/.test(location.hostname)) navigator.serviceWorker.register("sw.js").catch(function () {});
 })();

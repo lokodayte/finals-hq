@@ -125,7 +125,7 @@
     if (!r.att) G.startAttempt(id);
     var pass = res.total > 0 && res.passed === res.total, assisted = r.att.hints > 0 || r.att.sol;
     r.tries++; r.lastTs = Date.now();
-    g.log.push({id: id, ts: Date.now(), ev: "submit", pass: pass, p: res.passed, tot: res.total, tags: res.tags || [], assisted: assisted, hints: r.att.hints, n: g.n, mode: ctx && ctx.mode});
+    g.log.push({id: id, ts: Date.now(), ev: "submit", x: (ctx && ctx.x) || undefined, pass: pass, p: res.passed, tot: res.total, tags: res.tags || [], assisted: assisted, hints: r.att.hints, n: g.n, mode: ctx && ctx.mode});
     if (!pass) {
       r.fails++; r.att.fails++;
       if (r.att.fails === 4) { struggle(x, "fails"); notes.push("Four tries without passing — an easier exercise on the same skill is coming next."); }

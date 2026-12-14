@@ -6,7 +6,6 @@
     var upcoming = dls.filter(function (d) { var dt = U.deadlineDate(d); return !d.done && (!dt || dt > now); });
     var top = P.topTasks(today, 3), todays = P.tasksOn(today).filter(P.isStudy);
     var all = S.tasks.filter(function (t) { return !P.obsolete(t) && P.isStudy(t) && !t.dismissed; }), doneN = all.filter(function (t) { return t.done; }).length;
-    var recs = E.recommend(), next = top[0];
     var bySub = P.studiedBySubject(), todayMin = P.studiedOn(today), missed = P.missed();
     var inWindow = today >= F.planWindow.start && today <= F.planWindow.end;
 
@@ -19,8 +18,11 @@
       tAll ? "Small steps win finals. Start with one 25-minute session." : "A light day — perfect for a quick flashcard review.";
     var R = 30, C = 2 * Math.PI * R;
     var ring = '<svg class="today-ring" width="84" height="84" viewBox="0 0 84 84" role="img" aria-label="' + tDone + " of " + tAll + ' tasks done today"><circle cx="42" cy="42" r="' + R + '" fill="none" stroke="color-mix(in srgb,var(--accent) 18%,var(--panel))" stroke-width="10"/><circle cx="42" cy="42" r="' + R + '" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * frac).toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" font-size="16" fill="var(--text)">' + tDone + "/" + tAll + "</text></svg>";
-    var h = '<div class="page-h"><div class="hello">' + ring + '<div><h1 id="dashClock">' + greet + '</h1><div class="tagline">' + U.esc(cheer) + '</div><div class="cheer"><span class="chip">📅 ' + now.toLocaleDateString(undefined, {weekday: "long", month: "short", day: "numeric"}) + ' · <span class="mono">' + now.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + '</span></span>' + (streak ? '<span class="chip">🔥 ' + streak + "-day streak</span>" : "") + '<span class="chip">⏱️ ' + U.dur(todayMin) + ' today</span><span class="chip">✅ ' + doneN + " / " + all.length + " tasks overall</span></div></div></div>" +
-      '<div class="row">' + (next ? '<button class="btn primary" id="startNow">▶ Start: ' + U.esc(next.title.slice(0, 34)) + (next.title.length > 34 ? "…" : "") + "</button>" : '<a class="btn primary" href="#/timer">▶ Start a focus session</a>') + "</div></div>";
+    var h = '<div class="page-h"><div class="hello">' + ring + '<div><h1 id="dashClock">' + greet + '</h1><div class="tagline">' + U.esc(cheer) + '</div><div class="cheer"><span class="chip">📅 ' + now.toLocaleDateString(undefined, {weekday: "long", month: "short", day: "numeric"}) + ' · <span class="mono">' + now.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + '</span></span>' + (streak ? '<span class="chip">🔥 ' + streak + "-day streak</span>" : "") + '<span class="chip">⏱️ ' + U.dur(todayMin) + ' studied today</span>' + "</div></div></div>" +
+      "</div>";
+    var N = F.Coach.next(), topH = h; h = "";
+    topH += N.next ? F.pathUI.now(N.next) : '<section class="now"><h2>' + (N.over ? "All your exams are over 🎓" : "Every step is done 🎉") + '</h2><p>' + (N.over ? "Well done." : "You finished all steps for both exams. Rest, or take one more mock final.") + "</p></section>";
+    topH += '<div class="xs">' + N.exams.map(function (e) { var p = N.paths.filter(function (x) { return x.sub === e.sub; })[0], k = p ? p.steps.filter(function (s) { return s.ok && s.total; }).length : 0; return '<a class="x s-' + e.sub + '" href="#/' + e.sub + '"><div class="row between"><strong>' + F.subjects[e.sub].name + '</strong><span class="small muted">' + (e.over ? "exam done" : e.d && e.d.date ? U.dayName(e.d.date) + (e.d.time ? " " + U.fmt12(e.d.time) : "") + ' · in <span data-cd="' + e.d.id + '">' + U.countdown(U.deadlineDate(e.d)) + "</span>" : "no date") + "</span></div>" + (p ? F.ui.bar(k / p.steps.length) + '<div class="small muted">' + k + " of " + p.steps.length + " steps done" + (p.cur ? " · now: " + U.esc(p.cur.title) : "") + "</div>" : "") + "</a>"; }).join("") + "</div>" + F.pathUI.open(N.unfinished.slice(1)) + F.pathUI.waiting();
 
     if (missed.length) h += '<div class="notice info"><strong>🧩 ' + missed.length + " task" + (missed.length > 1 ? "s" : "") + " from earlier days still waiting.</strong> No stress — one click spreads them over the coming days (under your 5-hour cap, before each deadline). <a class=\"btn sm primary\" href=\"#/planner?redistribute=1\">Re-plan for me</a></div>";
     var unconf = S.deadlines.filter(function (d) { return !d.confirmed || !d.date; });
@@ -43,11 +45,6 @@
     h += "</div>";
 
     var schedH = h; h = '';
-    // recommendation
-    h += '<div class="card"><div class="card-h"><h2>Recommended next</h2></div>' + (recs.length ? recs.slice(0, 5).map(function (r, i) {
-      return '<a class="sr-item" style="border-radius:8px;' + (i ? "" : "background:var(--panel2)") + '" href="' + r.link + '"><div class="row">' + F.ui.badge(r.subject) + "<strong>" + U.esc(r.title) + '</strong></div><div class="small muted">' + U.esc(r.why) + "</div></a>";
-    }).join("") : '<p class="muted">No recommendations yet.</p>') + "</div>";
-    var recH = h; h = '';
 
     // readiness + progress
     h += '<div class="grid g3"><div class="card span2"><div class="card-h"><h2>Preparation level</h2><a class="small" href="#/analytics">How it’s calculated →</a></div><div class="grid g3">';
@@ -70,19 +67,18 @@
       '<div class="sep"></div><h3>Upcoming</h3>' + upcoming.map(function (d) { return '<div class="row between small"><span>' + F.ui.badge(d.subject) + " " + U.esc(d.title) + '</span><span class="muted" data-cd="' + d.id + '">' + U.countdown(U.deadlineDate(d)) + "</span></div>"; }).join("") + "</div>";
     h += "</div>";
 
-    var readyH = h; h = mainH;
-    h += '<div class="card"><div class="card-h"><h2>✨ Today’s focus</h2><a href="#/planner?view=day" class="small">Full plan →</a></div>' +
+    var readyH = h; h = "";
+    var planH = mainH + '<div class="card"><div class="card-h"><h2>✨ Today’s focus</h2><a href="#/planner?view=day" class="small">Full plan →</a></div>' +
       (top.length ? '<div class="task-list">' + top.map(function (t) { return F.C.taskRow(t); }).join("") + "</div>" : '<p class="muted">' + (todays.length ? "All of today’s study tasks are done. 🎉" : "Nothing planned today — a quick flashcard round is a great idea.") + "</p>") + "</div>";
-    h += '<div class="section-t">Quick start</div>' + F.ui.tiles([
+    h = topH + F.ui.more("🗓️ Today’s plan (" + tDone + " of " + tAll + " done)", planH + '<h3 style="margin-top:1rem">Schedule</h3>' + schedH) + F.ui.more("🧰 More ways to practise", F.ui.tiles([
       {ico: "🐍", title: "Coding Gym", sub: "Write and run real Python", href: "#/prog"},
       {ico: "🎯", title: "Stats practice exam", sub: "Timed, like the real final", href: "#/exams?subject=stats"},
       {ico: "🃏", title: "Flashcards", sub: "A few minutes of review", href: "#/flashcards"},
       {ico: "🔁", title: "Fix my mistakes", sub: E.unresolved("stats").length + " waiting (Statistics)", href: "#/mistakes"},
-      {ico: "⏳", title: "Focus timer", sub: "25 minutes, then a break", href: "#/timer"}]);
-    h += F.ui.more("🗓️ Today’s full schedule", schedH) + F.ui.more("💡 More suggestions", recH) + F.ui.more("📈 How ready am I? (progress & study time)", readyH);
+      {ico: "⏳", title: "Focus timer", sub: "25 minutes, then a break", href: "#/timer"}]));
+    h += F.ui.more("📈 How ready am I? (progress & study time)", readyH);
     el.innerHTML = h;
     F.C.wireTasks(el);
-    var sn = el.querySelector("#startNow"); if (sn) sn.onclick = function () { F.C.taskModal(next); };
     var iv = setInterval(function () {
       var n = new Date(), c = el.querySelector(".cheer .mono"); if (c) c.textContent = n.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
       el.querySelectorAll("[data-cd]").forEach(function (x) { var d = F.P.deadline(x.getAttribute("data-cd")); if (d) x.textContent = U.countdown(U.deadlineDate(d)); });

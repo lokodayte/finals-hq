@@ -3,7 +3,7 @@
   var TABS = [["general", "General"], ["deadlines", "Deadlines"], ["calendar", "Classes & commitments"], ["data", "Backup & reset"]];
   F.views.settings = function (el, q) {
     var tab = q.tab || "general";
-    el.innerHTML = '<div class="page-h"><div><h1>Settings & data</h1><div class="muted small">Everything is stored only in this browser (localStorage). It does <strong>not</strong> sync between your MacBook and iPad — use Export / Import.</div></div></div>' + F.ui.tabs(TABS, tab, "#/settings") + '<div id="stB"></div>';
+    el.innerHTML = '<div class="page-h"><div><h1>Settings & data</h1><div class="muted small">Saved on this device first. To use the same progress on all devices, turn on <a href="#/sync">Sync</a>.</div></div></div>' + F.ui.tabs(TABS, tab, "#/settings") + '<div id="stB"></div>';
     var b = el.querySelector("#stB");
     ({general: general, deadlines: deadlines, calendar: calendar, data: data})[tab](b);
   };
@@ -56,9 +56,9 @@
   }
   function data(b) {
     var size = (localStorage.getItem("finalsHQ.v1") || "").length;
-    b.innerHTML = '<div class="grid g2"><div class="card"><h2>Backup & move between devices</h2><p class="small">Your progress lives in this browser (' + Math.round(size / 1024) + ' KB of progress, plus handwriting in this browser\'s database). Laptop ⇄ iPad: <strong>Export a full backup</strong> on one → AirDrop / Files / email it → on the other, <strong>Import & merge</strong>. Merging never erases anything on this device: you see a preview first and a recovery snapshot is saved automatically.</p>' +
+    b.innerHTML = '<div class="grid g2"><div class="card"><h2>Backup files</h2><p class="small">A second safety net that works without sync. Your progress on this device (' + Math.round(size / 1024) + ' KB of progress, plus handwriting in this browser\'s database). Laptop ⇄ iPad: <strong>Export a full backup</strong> on one → AirDrop / Files / email it → on the other, <strong>Import & merge</strong>. Merging never erases anything on this device: you see a preview first and a recovery snapshot is saved automatically.</p>' +
       '<div class="row"><button class="btn primary" id="fullExp">⬇ Export full backup (progress + handwriting)</button><label class="btn">⬆ Import & merge a backup<input type="file" id="mergeImp" accept="application/json,.json" hidden></label></div>' +
-      '<p class="tiny muted" id="stInfo"></p><div class="notice small">iPad / Safari can delete website data after about 7 days without a visit unless Finals HQ is added to the Home Screen. Export a full backup regularly — it is the only copy that can\'t be evicted.</div><button class="btn sm" id="persistBtn">Ask the browser to keep my data (persistent storage)</button></div>' +
+      '<p class="tiny muted" id="stInfo"></p><div class="notice small">iPad / Safari can delete website data after about 7 days without a visit unless Finals HQ is added to the Home Screen. Export a full backup regularly — it is a copy that nothing can delete for you.</div><button class="btn sm" id="persistBtn">Ask the browser to keep my data (persistent storage)</button></div>' +
       '<div class="card"><h2>Recovery snapshots</h2><p class="small">Saved automatically before data updates, imports, restores and resets. Restoring one also saves a snapshot of the current state first, so it can be undone.</p><div id="snapList" class="small muted">Loading…</div></div>' +
       '<div class="card"><h2>Reset one area</h2><p class="small muted">Everything else stays. A recovery snapshot is saved first.</p><div class="row">' + [["stats", "Statistics practice"], ["prog", "Programming (Coding Gym) progress"], ["timer", "Timer history"], ["plan", "Plan, deadlines & calendar"]].map(function (x) { return '<button class="btn sm danger" data-rs="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '</div><div class="sep"></div><button class="btn danger" data-rs="all">Reset everything</button></div>' +
       '<div class="card"><h2>Semester</h2><label class="chk"><input type="checkbox" id="semDone"' + (F.S.semesterDone ? " checked" : "") + "><span>Mark the semester complete 🎓</span></label></div></div>";
@@ -96,7 +96,7 @@
         };
       });
     }
-    b.querySelectorAll("[data-rs]").forEach(function (x) { x.onclick = function () { var k = x.getAttribute("data-rs"); F.ui.confirm(k === "all" ? "Delete ALL Finals HQ data in this browser? This cannot be undone (export a backup first)." : "Reset “" + x.textContent + "”? This cannot be undone.", function () { F.store.resetSubject(k); F.applyTheme(); F.ui.toast("Reset done"); F.render(); }); }; });
+    b.querySelectorAll("[data-rs]").forEach(function (x) { x.onclick = function () { var k = x.getAttribute("data-rs"); if (F.Cloud.state.on) { F.ui.toast("Cloud sync is on. Turn it off on the Sync page before you reset anything.", "bad"); return; } F.ui.confirm(k === "all" ? "Delete ALL Finals HQ data in this browser? This cannot be undone (export a backup first)." : "Reset “" + x.textContent + "”? This cannot be undone.", function () { F.store.resetSubject(k); F.applyTheme(); F.ui.toast("Reset done"); F.render(); }); }; });
     b.querySelector("#semDone").onchange = function () { F.S.semesterDone = this.checked; F.store.save(); if (this.checked) F.ui.toast("Congratulations on finishing the semester! 🎉", "good"); };
   }
 })();

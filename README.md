@@ -7,8 +7,8 @@ Finals HQ is a personal study command center for the Dec 4–18, 2026 finals per
 - the BUS & MGT presentation
 
 It is one static web app: plain HTML, CSS and JavaScript.
-- No server, accounts, API keys, paid services or AI.
-- Your data stays in your browser (localStorage).
+- It works without an account, server or paid service.
+- Your data stays in your browser. Optional: sync between your devices through your own free Supabase project, see [docs/CLOUD-SYNC.md](docs/CLOUD-SYNC.md).
 
 ## Open it right now (no setup)
 
@@ -46,13 +46,14 @@ Then open http://localhost:8765.
 ### Updating the site later
 
 Upload the changed files again.
-- If a phone still shows the old version, open `sw.js` and change `VERSION = "fhq-v1"` to `"fhq-v2"`, then upload it.
+- Raise the version number first, see part 7 of [docs/CLOUD-SYNC.md](docs/CLOUD-SYNC.md). Otherwise a device can keep showing the old version.
 - Your saved progress is not affected.
 
 ## Your data
 
-- Everything (tasks, answers, mistakes, flashcards, timer history, drafts) is saved automatically in **this browser on this device only**.
-- **It does not sync between devices.** To move it:
+- Everything (tasks, answers, mistakes, flashcards, timer history, drafts) is saved automatically in **this browser on this device**.
+- With [cloud sync](docs/CLOUD-SYNC.md) turned on, it is also in your own private account and on your other devices.
+- Without cloud sync, move it by hand:
   1. **Settings & data → Backup & reset → Export backup**.
   2. AirDrop or email the `.json` file.
   3. On the other device, choose **Import backup**.

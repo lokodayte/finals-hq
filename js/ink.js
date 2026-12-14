@@ -15,7 +15,7 @@
   var COLORS = [["#1f2937", "Black"], ["#1d4ed8", "Blue"], ["#dc2626", "Red"], ["#15803d", "Green"]];
   var WIDTHS = [[1.8, "Fine"], [2.7, "Medium"], [4, "Bold"]];
   var HL = {c: "#facc15", w: 18};
-  var Ink = F.Ink = {PW: PW, PH: PH};
+  var Ink = F.Ink = {PW: PW, PH: PH, live: {} /* drawings that are open for writing right now */};
 
   function settings() {
     var s = F.S.settings.ink;
@@ -498,6 +498,7 @@
       throw e;
     });
     ready.catch(function () {});
+    if (!ro && o.docId) Ink.live[o.docId] = (Ink.live[o.docId] || 0) + 1;
 
     return {
       ready: ready,
@@ -508,7 +509,7 @@
       redraw: redraw, layout: layoutKeep, fullscreen: toggleFS,
       setPaper: function (p) { if (!doc) return; Object.assign(doc.paper, p); changed(); redraw(); },
       destroy: function () {
-        if (destroyed) return; destroyed = true;
+        if (destroyed) return; destroyed = true; if (!ro && o.docId && !--Ink.live[o.docId]) delete Ink.live[o.docId];
         try { flush().catch(function () {}); } catch (e) {}
         document.removeEventListener("keydown", onKey); document.removeEventListener("visibilitychange", onHide); window.removeEventListener("pagehide", onHide);
         if (ro2) ro2.disconnect(); else window.removeEventListener("resize", layoutKeep);

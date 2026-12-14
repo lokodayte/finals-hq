@@ -369,7 +369,7 @@
       var ids = d.qs;
       Promise.all(ids.map(function (id) { var dId = "pe:" + ae.id + ":" + id; return F.Ink.load(dId).then(function (doc) { return doc ? F.Ink.lock(dId).then(function () { return {id: id, ink: dId, n: F.Ink.strokeCount(doc)}; }) : {id: id, ink: null, n: 0}; }); }))
         .then(function (rs) {
-          ae.atts = rs.map(function (r) { var a = {id: U.uid("pa"), ex: r.id, ts: Date.now(), dev: F.S.deviceId, ink: r.ink, mode: "exam", exam: ae.id, tr: [], rub: null, strokes: r.n}; g.paper.push(a); return a.id; });
+          ae.atts = rs.map(function (r) { var a = {id: "pa-" + ae.id + "-" + r.id, ex: r.id, ts: Date.now(), dev: F.S.deviceId, ink: r.ink, mode: "exam", exam: ae.id, tr: [], rub: null, strokes: r.n}; if (!g.paper.some(function (p) { return p.id === a.id; })) g.paper.push(a); return a.id; });
           ae.done = true; ae.end = Date.now(); g.activePaper = null; F.store.save();
           F.go("#/prog?v=pexam&report=" + ae.id);
         }, function (e) { F.ui.toast("Could not lock your handwriting: " + e.message + ". The exam is still open — try again.", "bad"); });

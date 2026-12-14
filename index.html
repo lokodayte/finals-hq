@@ -10,30 +10,29 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="css/app.css?v=fhq-v11">
-<link rel="stylesheet" href="css/theme.css?v=fhq-v11">
+<link rel="stylesheet" href="css/app.css?v=fhq-v12">
+<link rel="stylesheet" href="css/theme.css?v=fhq-v12">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <aside class="sidebar" aria-label="Main navigation">
   <div class="brand"><span class="logo" aria-hidden="true">★</span><span class="brand-t">Finals HQ</span></div>
   <nav class="nav">
-    <div class="nav-h">Today</div>
-    <a href="#/dashboard" data-r="dashboard"><span class="ni" aria-hidden="true">🌤️</span><span>Dashboard</span></a>
+    <a href="#/dashboard" data-r="dashboard"><span class="ni" aria-hidden="true">🌤️</span><span>Today</span></a>
+    <a href="#/stats" data-r="stats"><span class="ni subj s-stats" aria-hidden="true">📊</span><span>Statistics</span></a>
+    <a href="#/prog" data-r="prog"><span class="ni subj s-prog" aria-hidden="true">🐍</span><span>Programming</span></a>
+    <a href="#/sync" data-r="sync"><span class="ni" aria-hidden="true">☁️</span><span>Sync</span></a>
+    <details class="nav-more"><summary>More</summary>
     <a href="#/planner" data-r="planner"><span class="ni" aria-hidden="true">🗓️</span><span>Planner</span></a>
     <a href="#/timer" data-r="timer"><span class="ni" aria-hidden="true">⏳</span><span>Focus timer</span></a>
-    <div class="nav-h">Subjects</div>
-    <a href="#/stats" data-r="stats"><span class="ni subj s-stats" aria-hidden="true">📊</span><span>Statistics</span></a>
-    <a href="#/prog" data-r="prog"><span class="ni subj s-prog" aria-hidden="true">🐍</span><span>Programming · Coding Gym</span></a>
-    <div class="nav-h">Practice</div>
     <a href="#/library" data-r="library"><span class="ni" aria-hidden="true">📚</span><span>Library</span></a>
     <a href="#/exams" data-r="exams"><span class="ni" aria-hidden="true">🎯</span><span>Exam center</span></a>
     <a href="#/mistakes" data-r="mistakes"><span class="ni" aria-hidden="true">🔁</span><span>Mistakes</span></a>
     <a href="#/flashcards" data-r="flashcards"><span class="ni" aria-hidden="true">🃏</span><span>Flashcards</span></a>
     <a href="#/analytics" data-r="analytics"><span class="ni" aria-hidden="true">🌱</span><span>Analytics</span></a>
     <a href="#/settings" data-r="settings"><span class="ni" aria-hidden="true">🎨</span><span>Settings & data</span></a>
+    </details>
   </nav>
-  <div class="side-foot muted small">Saved in this browser only. Export in Settings to move to iPad.</div>
 </aside>
 <div class="wrap">
   <header class="topbar">
@@ -42,6 +41,7 @@
       <input id="gsearch" type="search" placeholder="Search concepts, formulas, questions…  ( / )" aria-label="Search everything" autocomplete="off">
       <div id="gresults" class="search-results" hidden></div>
     </div>
+    <a href="#/sync" class="sync-chip off" id="syncChip"><i aria-hidden="true"></i><span>Saved on this device only</span></a>
     <a href="#/timer" class="mini-timer" id="miniTimer" hidden></a>
     <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Dark / light">◐</button>
     <button class="icon-btn" id="helpBtn" aria-label="Keyboard shortcuts" title="Shortcuts ( ? )">?</button>
@@ -51,45 +51,51 @@
 <div id="toasts" aria-live="polite"></div>
 <noscript><p style="padding:2rem">Finals HQ needs JavaScript enabled.</p></noscript>
 
-<script src="js/content/plan.js?v=fhq-v11"></script>
-<script src="js/content/stats_questions.js?v=fhq-v11"></script>
-<script src="js/content/stats_lessons.js?v=fhq-v11"></script>
-<script src="js/content/stats_official.js?v=fhq-v11"></script>
-<script src="js/content/stats_workbook.js?v=fhq-v11"></script>
-<script src="js/statmath.js?v=fhq-v11"></script>
-<script src="js/math.js?v=fhq-v11"></script>
-<script src="js/core.js?v=fhq-v11"></script>
-<script src="js/db.js?v=fhq-v11"></script>
-<script src="js/ink.js?v=fhq-v11"></script>
-<script src="js/paper.js?v=fhq-v11"></script>
-<script src="js/sync.js?v=fhq-v11"></script>
-<script src="js/grading.js?v=fhq-v11"></script>
-<script src="js/engine.js?v=fhq-v11"></script>
-<script src="js/planner.js?v=fhq-v11"></script>
-<script src="js/components.js?v=fhq-v11"></script>
-<script src="js/gym/bank.js?v=fhq-v11"></script>
-<script src="js/gym/reference.js?v=fhq-v11"></script>
-<script src="js/gym/runtime.js?v=fhq-v11"></script>
-<script src="js/gym/editor.js?v=fhq-v11"></script>
-<script src="js/gym/engine.js?v=fhq-v11"></script>
-<script src="js/gym/brief.js?v=fhq-v11"></script>
-<script src="js/gym/trace.js?v=fhq-v11"></script>
-<script src="js/wb/grade.js?v=fhq-v11"></script>
-<script src="js/wb/workbook.js?v=fhq-v11"></script>
-<script src="js/assess.js?v=fhq-v11"></script>
-<script src="js/views/start.js?v=fhq-v11"></script>
-<script src="js/views/dashboard.js?v=fhq-v11"></script>
-<script src="js/views/planner.js?v=fhq-v11"></script>
-<script src="js/views/library.js?v=fhq-v11"></script>
-<script src="js/views/wbview.js?v=fhq-v11"></script>
-<script src="js/views/aiview.js?v=fhq-v11"></script>
-<script src="js/views/stats.js?v=fhq-v11"></script>
-<script src="js/views/gym.js?v=fhq-v11"></script>
-<script src="js/views/progpaper.js?v=fhq-v11"></script>
-<script src="js/views/exams.js?v=fhq-v11"></script>
-<script src="js/views/practice.js?v=fhq-v11"></script>
-<script src="js/views/analytics.js?v=fhq-v11"></script>
-<script src="js/views/settings.js?v=fhq-v11"></script>
-<script src="js/app.js?v=fhq-v11"></script>
+<script src="js/content/plan.js?v=fhq-v12"></script>
+<script src="js/content/stats_questions.js?v=fhq-v12"></script>
+<script src="js/content/stats_lessons.js?v=fhq-v12"></script>
+<script src="js/content/stats_official.js?v=fhq-v12"></script>
+<script src="js/content/stats_workbook.js?v=fhq-v12"></script>
+<script src="js/statmath.js?v=fhq-v12"></script>
+<script src="js/math.js?v=fhq-v12"></script>
+<script src="js/core.js?v=fhq-v12"></script>
+<script src="js/db.js?v=fhq-v12"></script>
+<script src="js/ink.js?v=fhq-v12"></script>
+<script src="js/paper.js?v=fhq-v12"></script>
+<script src="js/records.js?v=fhq-v12"></script>
+<script src="js/sync.js?v=fhq-v12"></script>
+<script src="js/config.js?v=fhq-v12"></script>
+<script src="js/vendor/supabase.js?v=fhq-v12"></script>
+<script src="js/grading.js?v=fhq-v12"></script>
+<script src="js/engine.js?v=fhq-v12"></script>
+<script src="js/planner.js?v=fhq-v12"></script>
+<script src="js/components.js?v=fhq-v12"></script>
+<script src="js/gym/bank.js?v=fhq-v12"></script>
+<script src="js/gym/reference.js?v=fhq-v12"></script>
+<script src="js/gym/runtime.js?v=fhq-v12"></script>
+<script src="js/gym/editor.js?v=fhq-v12"></script>
+<script src="js/gym/engine.js?v=fhq-v12"></script>
+<script src="js/gym/brief.js?v=fhq-v12"></script>
+<script src="js/gym/trace.js?v=fhq-v12"></script>
+<script src="js/wb/grade.js?v=fhq-v12"></script>
+<script src="js/wb/workbook.js?v=fhq-v12"></script>
+<script src="js/assess.js?v=fhq-v12"></script>
+<script src="js/cloud.js?v=fhq-v12"></script>
+<script src="js/coach.js?v=fhq-v12"></script>
+<script src="js/views/pathview.js?v=fhq-v12"></script>
+<script src="js/views/start.js?v=fhq-v12"></script>
+<script src="js/views/dashboard.js?v=fhq-v12"></script>
+<script src="js/views/planner.js?v=fhq-v12"></script>
+<script src="js/views/library.js?v=fhq-v12"></script>
+<script src="js/views/wbview.js?v=fhq-v12"></script>
+<script src="js/views/aiview.js?v=fhq-v12"></script>
+<script src="js/views/stats.js?v=fhq-v12"></script>
+<script src="js/views/gym.js?v=fhq-v12"></script>
+<script src="js/views/progpaper.js?v=fhq-v12"></script>
+<script src="js/views/exams.js?v=fhq-v12"></script>
+<script src="js/views/practice.js?v=fhq-v12"></script>
+<script src="js/views/analytics.js?v=fhq-v12"></script>
+<script src="js/views/settings.js?v=fhq-v12"></script>
+<script src="js/app.js?v=fhq-v12"></script>
 </body>
 </html>

@@ -155,7 +155,7 @@ window.FHQ = window.FHQ || {};
     if (!S.deviceId) S.deviceId = U.uid("dev");
   }
 
-  var S = null, holds = [], pendingSave = false;
+  var S = null, seen = null /* the saved text this tab knows */, holds = [], pendingSave = false;
   function hold(why) { holds.push(why); }
   function release(why) { holds = holds.filter(function (h) { return h !== why; }); if (!holds.length && pendingSave) { pendingSave = false; F.store.save(); } }
   /* Snapshot (IndexedDB) first; if IndexedDB is unavailable, a copy under a separate localStorage key. */
@@ -172,6 +172,7 @@ window.FHQ = window.FHQ || {};
     } catch (e) { fallback(e); }
   }
   F.store = {
+    fresh: function () { return fresh(); },
     load: function () {
       var raw = null;
       try { raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : fresh(); }
@@ -182,23 +183,39 @@ window.FHQ = window.FHQ || {};
       Object.keys(base).forEach(function (k) { if (S[k] === undefined) S[k] = base[k]; });
       Object.keys(base.settings).forEach(function (k) { if (S.settings[k] === undefined) S.settings[k] = base.settings[k]; });
       migrate(S);
+      seen = raw; F.store.lastSave = +localStorage.getItem(KEY + ".at") || 0;
       F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); return S;
+    },
+    /* take over what another tab saved meanwhile — record by record, so neither tab's work is lost. true = something changed here */
+    refresh: function () {
+      var raw = null; try { raw = localStorage.getItem(KEY); } catch (e) {}
+      if (raw === null || raw === seen || seen === null || !F.Rec) return false;
+      var R = F.Rec, o; try { o = JSON.parse(raw); } catch (e) { return false; }
+      var b = R.split(JSON.parse(seen)), r = R.split(o), l = R.split(S), hit = false;
+      function conflict(k, kept, other) { if (F.Cloud) F.Cloud.addConflict(k, kept, other); }
+      Object.keys(Object.assign({}, l, r)).forEach(function (k) { if (b[k] !== undefined && R.eq(b[k], r[k])) return; var m = R.merge(k, b[k], l[k], r[k], {pr: false, conflict: conflict, extra: function (kk, v) { R.put(S, kk, v); }}); if (!R.eq(m, l[k])) { R.put(S, k, m); hit = true; } });
+      seen = raw; if (hit) R.finish(S); return hit;
     },
     save: function () {
       if (holds.length) { pendingSave = true; return; }
-      try { localStorage.setItem(KEY, JSON.stringify(S)); F.store.lastSave = Date.now(); F.store.saveError = null; }
+      try {
+        F.store.refresh(); var raw = JSON.stringify(S); F.store.saveError = null;
+        if (raw !== seen) { localStorage.setItem(KEY, raw); seen = raw; F.store.lastSave = Date.now(); try { localStorage.setItem(KEY + ".at", String(F.store.lastSave)); } catch (e) {} if (F.store.onSave) F.store.onSave(); }
+      }
       catch (e) { F.store.saveError = e.message; F.ui.toast("Could not save (storage full?) — export a backup.", "bad"); }
     },
+    /* the data was replaced as a whole (restore, import): cloud sync must compare from the start instead of reading it as "deleted here" */
+    rebase: function () { try { localStorage.setItem("finalsHQ.rebase", "1"); } catch (e) {} },
     raw: function () { return JSON.stringify(S); },
     /* used by F.Sync: bring an imported (older) state to the current shape without touching this device's data */
     migrateCopy: function (state) { var c = JSON.parse(JSON.stringify(state)); migrate(c); return c; },
     /* used by F.Sync after a merge / restore (a snapshot is always taken before this is called) */
-    replace: function (state) { S = state; F.S = S; migrate(S); if (!S.deviceId) S.deviceId = U.uid("dev"); if (F.G && F.G.ensure) F.G.ensure(S); if (F.WB && F.WB.ensure) F.WB.ensure(); F.store.save(); },
+    replace: function (state) { F.store.rebase(); seen = null; S = state; F.S = S; migrate(S); if (!S.deviceId) S.deviceId = U.uid("dev"); if (F.G && F.G.ensure) F.G.ensure(S); if (F.WB && F.WB.ensure) F.WB.ensure(); F.store.save(); },
     exportJSON: function () { return JSON.stringify({app: "Finals HQ", exported: new Date().toISOString(), data: S}, null, 1); },
     importJSON: function (text) {
       var o = JSON.parse(text); var d = o && o.data ? o.data : o;
       if (!d || !d.settings || !d.tasks) throw new Error("This file is not a Finals HQ backup.");
-      localStorage.setItem(KEY, JSON.stringify(d)); F.store.load(); F.store.save();
+      F.store.rebase(); localStorage.setItem(KEY, JSON.stringify(d)); F.store.load(); F.store.save(); if (F.store.onSave) F.store.onSave();
     },
     /* Programming (Coding Gym) progress only: export / import / reset without touching anything else. */
     exportGym: function () { return JSON.stringify({app: "Finals HQ", kind: "coding-gym-progress", version: (F.S.gym && F.S.gym.v) || 1, exported: new Date().toISOString(), gym: F.S.gym}, null, 1); },
@@ -206,9 +223,10 @@ window.FHQ = window.FHQ || {};
       var o; try { o = JSON.parse(text); } catch (e) { throw new Error("This file is not valid JSON."); }
       var g = o && o.kind === "coding-gym-progress" ? o.gym : (o && o.data && o.data.gym) || null;
       if (!g || typeof g !== "object" || !g.ex || typeof g.ex !== "object" || !Array.isArray(g.log)) throw new Error("This file has no Coding Gym progress (expected a Finals HQ “coding-gym-progress” export or a full backup).");
-      F.S.gym = g; if (F.G && F.G.ensure) F.G.ensure(F.S); F.store.save();
+      F.store.rebase(); F.S.gym = g; if (F.G && F.G.ensure) F.G.ensure(F.S); F.store.save();
     },
     resetSubject: function (sub) {
+      if (F.Cloud && F.Cloud.state.on) throw new Error("Cloud sync is on, so the data would come back from your account. Turn off sync on the Sync page first.");
       try { F.DB.snapshot("Before reset: " + sub, JSON.stringify(S), false); } catch (e) {} // recoverable
       var b = fresh();
       if (sub === "all") { S = b; F.S = S; if (F.G && F.G.ensure) F.G.ensure(S); F.store.save(); return; }
@@ -286,6 +304,7 @@ window.FHQ = window.FHQ || {};
     var main = document.getElementById("main");
     if (F.cleanup) { try { F.cleanup(); } catch (e) {} F.cleanup = null; }
     document.querySelectorAll(".nav a").forEach(function (a) { a.classList.toggle("on", a.getAttribute("data-r") === name); a.setAttribute("aria-current", a.getAttribute("data-r") === name ? "page" : "false"); });
+    var nm = document.querySelector(".nav-more"); if (nm && nm.querySelector("a.on")) nm.open = true;
     document.body.setAttribute("data-page", name === "exams" && F.route.q.subject ? "exams" : name);
     try { F.views[name](main, F.route.q); F.decorate(main, name); }
     catch (e) { console.error(e); main.innerHTML = '<div class="card bad"><h2>Something went wrong</h2><p>' + U.esc(e.message) + '</p><p class="muted">Your data is safe. Try another page or export a backup from Settings.</p></div>'; }
@@ -304,6 +323,7 @@ window.FHQ = window.FHQ || {};
     mistakes: ["🔁", "Every mistake here is a point you’ll win back."],
     flashcards: ["🃏", "A few minutes a day beats one long night of cramming."],
     analytics: ["🌱", "See how far you’ve come — and what’s next."],
+    sync: ["☁️", "Start on one device, continue on another."],
     settings: ["🎨", "Make Finals HQ yours."]
   };
   F.decorate = function (main, name) {

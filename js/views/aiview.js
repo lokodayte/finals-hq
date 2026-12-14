@@ -57,9 +57,11 @@
       return A.load(ref).then(function (at) {
         if (!at) { host.innerHTML = '<div class="card">This test was not found in this browser.</div>'; return; }
         var live = inProgress(at), ink = at.questions.some(function (q) { return q.ink > 0; }), empty = !at.questions.length;
-        host.innerHTML = '<div class="card as-panel"><div class="card-h"><h2>' + (o.title ? esc(at.title) : "Results") + '</h2><span class="tiny muted">attempt ' + esc(at.id) + "</span></div>" +
+        var sent = !!((F.S.ai || {}).exports || {})[at.id] && !at.sum.aiAny; // exported, grading not back yet: importing is the next step
+        var go = ref === "official" && !at.finished && !empty && F.Coach.stats().cur; // not finished: finishing comes before exporting
+        host.innerHTML = '<div class="card as-panel">' + (empty ? "" : F.pathUI.flow(at)) + '<div class="card-h"><h2>' + (o.title ? esc(at.title) : "Results") + '</h2><span class="tiny muted">attempt ' + esc(at.id) + "</span></div>" +
           (empty ? '<p class="small muted">Nothing has been answered yet.</p>' : live ? '<p class="small">This test is still in progress, so no results are shown. You can export it as it is now.</p>' : (at.finished ? "" : '<p class="small muted">Not finished yet. Questions you have not tried are shown as open, not as lost points.</p>') + dashboard(at)) +
-          (empty ? "" : '<div class="row as-acts"><button type="button" class="btn primary" data-as="export">Export entire test to AI</button>' + (live ? "" : '<button type="button" class="btn" data-as="import">Import AI grading</button>') + (ink ? '<button type="button" class="btn" data-as="ink">Handwriting PDF for the AI</button>' : "") + "</div>" +
+          (empty ? "" : '<div class="row as-acts">' + (go ? '<a class="btn primary" href="' + esc(go.link) + '">Continue the test</a>' : "") + '<button type="button" class="btn' + (sent || go ? "" : " primary") + '" data-as="export">Export entire test to AI</button>' + (live ? "" : '<button type="button" class="btn' + (sent ? " primary" : "") + '" data-as="import">Import AI grading</button>') + (ink ? '<button type="button" class="btn" data-as="ink">Handwriting PDF for the AI</button>' : "") + "</div>" +
           '<p class="tiny muted">The export is one Markdown file with every question, your exact answers, the answer key and a grading prompt. Give it to any AI assistant' + (ink ? " <strong>together with the handwriting PDF</strong>" : "") + ", then import the JSON it returns.</p>") +
           (o.breakdown && !live && !empty ? "<h3>Every part, with the reason</h3>" + P.breakdown(at) : "") + "</div>";
         var x = function (k, fn) { var b = host.querySelector('[data-as="' + k + '"]'); if (b) b.onclick = fn; };
@@ -118,7 +120,7 @@
   F.wbViews.results = function (b, q) {
     if (q.a) { b.innerHTML = '<p class="small"><a href="#/stats?tab=results">← All results</a></p><div id="asP"></div>'; P.panel(b.querySelector("#asP"), q.a, {title: true, breakdown: true}); return; }
     var L = A.list();
-    b.innerHTML = '<div class="card"><div class="card-h"><h2>Results and AI review</h2><button type="button" class="btn" id="asImp">Import AI grading</button></div><p class="small">Every statistics test in this browser. Open one to see each part with the reason for its grade, to export the whole test to an AI, or to import the AI\'s grading.</p>' +
+    b.innerHTML = F.pathUI.waiting() + '<div class="card"><div class="card-h"><h2>Results and AI review</h2><button type="button" class="btn" id="asImp">Import AI grading</button></div><p class="small">All your statistics tests. Open one to see each part with the reason for its grade, to export the whole test to an AI, or to import the AI\'s grading.</p>' +
       (L.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Test</th><th>Date</th><th>Confirmed</th><th>Possible</th><th>Pending</th><th></th></tr></thead><tbody>' + L.slice(0, 60).map(function (x, i) { return '<tr data-r="' + i + '"><td colspan="6" class="small muted">…</td></tr>'; }).join("") + "</tbody></table></div>" : '<p class="small muted">No tests yet. Start with the <a href="#/stats?tab=test">professor\'s practice test</a>.</p>') + "</div>";
     b.querySelector("#asImp").onclick = function () { P.importDialog({done: function (ref) { F.go("#/stats?tab=results&a=" + encodeURIComponent(ref)); }}); };
     L.slice(0, 60).forEach(function (x, i) {

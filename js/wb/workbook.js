@@ -47,8 +47,8 @@
     "hyp-param": "hypotheses about p̂ / x̄", "hyp-dir": "direction of Hₐ", "hyp-op": "“=” in Hₐ", hyp: "hypotheses", sign: "sign of the statistic", "valid-prob": "probability outside 0–1",
     conditions: "stating conditions", conclusion: "conclusion in context", interp: "interpreting an interval", method: "choosing the method"};
 
-  WB.ensure = function () {
-    var S = F.S;
+  WB.ensure = function (S0) { // S0: another state (used for the defaults in js/records.js)
+    var S = S0 || F.S;
     if (!S.wb || typeof S.wb !== "object") S.wb = {};
     var w = S.wb, d = {v: 1, att: [], drafts: {}, seen: {}, sess: null, sessHist: [], exams: [], active: null, settings: {sessLen: 5, examMin: 0, res: {formula: false, z: true, t: true}}};
     Object.keys(d).forEach(function (k) { if (w[k] === undefined) w[k] = d[k]; });
@@ -146,12 +146,14 @@
   /* ---------------------------------------------------------------- recording */
   WB.record = function (q, vals, graded, o) {
     var w = st(), seen = w.seen[q.id];
-    var a = {id: U.uid("wa"), qid: q.id, set: q.set, ts: now(), dev: F.S.deviceId, mode: o.mode || "learn", indep: !(seen && seen >= dayStart()) && !o.assisted,
+    // answers of one exam have fixed IDs: if two open devices submit the same exam, it is still one set of attempts
+    var a = {id: o.exam ? "wa-" + o.exam + "-" + q.id : U.uid("wa"), qid: q.id, set: q.set, ts: now(), dev: F.S.deviceId, mode: o.mode || "learn", indep: !(seen && seen >= dayStart()) && !o.assisted,
       vals: JSON.parse(JSON.stringify(vals || {})), parts: {}, ink: o.ink || null, exam: o.exam || null, sess: o.sess || null, dur: o.dur || null};
     q.parts.forEach(function (p) {
       var g = graded[p.id];
       a.parts[p.id] = {auto: g.auto, st: g.st, rev: g.rev || undefined, tags: g.tags, rubN: (p.rubric || []).length, rub: null, methodWrong: g.fields.method && g.fields.method.st !== "ok" ? true : undefined};
     });
+    if (o.exam) { var dup = w.att.filter(function (x) { return x.id === a.id; })[0]; if (dup) return dup; }
     w.att.push(a); save(); return a;
   };
   WB.setRubric = function (attId, pid, arr) {

@@ -212,32 +212,35 @@
 
   /* ---------------------------------------------------------------- pages */
   function tile(ico, title, sub, href, main) { return {ico: ico, title: title, sub: sub, href: href, main: main}; }
+  /* the guided start page: one step at a time (js/coach.js) */
   V.home = function (b) {
-    var w = st(), o = WB.official(), r = WB.readiness(), s = w.sess;
-    var h = '<div class="grid g2"><div class="card"><h2>Professor\'s practice test</h2><div class="row" style="gap:1.2rem"><div><div class="kpi">' + o.qMastered + "/" + o.qTotal + '</div><div class="tiny muted">questions mastered</div></div><div><div class="kpi">' + o.pMastered + "/" + o.pTotal + '</div><div class="tiny muted">answer parts mastered</div></div><div><div class="kpi">' + o.tried + '</div><div class="tiny muted">questions tried</div></div></div>' +
-      F.ui.bar(o.pMastered / o.pTotal) + '<p class="tiny muted">Mastered = auto-checked results right AND every self-check box ticked, on an attempt made without seeing the solution that day.</p><a class="btn primary" href="#/stats?tab=test">Open the practice test →</a></div>' +
-      '<div class="card"><h2>Your next step</h2>' + nextStep(o, r, s) + "</div></div>";
-    h += '<h2 class="section-t">Practice</h2>' + F.ui.tiles([
-      tile("✍️", "Daily practice", w.settings.sessLen + " handwritten questions, adaptive", "#/stats?tab=work&start=daily", true),
-      tile("🎯", "Weakness training", "Built from your real mistakes", "#/stats?tab=work&start=weak", true),
-      tile("📚", "Topic practice", "One exam topic", "#/stats?tab=work"),
-      tile("🧠", "Advanced practice", "No method named — you decide", "#/stats?tab=work&start=adv"),
-      tile("⏱️", "Mock finals", "3 full exams, like the practice test", "#/stats?tab=mock", true),
-      tile("📖", "Study guide", "The professor's guide, condensed", "#/stats?tab=guide"),
-      tile("📈", "Readiness", "What the data says", "#/stats?tab=ready"),
-      tile("📋", "Results & AI review", "Scores, whole-test export, import", "#/stats?tab=results"),
-      tile("🗂️", "Mistake notebook", "Past handwritten attempts", "#/stats?tab=notebook")], "sm");
-    h += '<div class="card"><h2>Older tools</h2><p class="small">Quick multiple-choice quizzes (133 verified questions), the five older practice exams, formulas, tables, calculators and the visualizer are still here: <a href="#/stats?tab=start">Quick quizzes</a> · <a href="#/exams?subject=stats">Older practice exams</a> · <a href="#/stats?tab=tables">z & t tables</a> · <a href="#/stats?tab=calc">Calculators</a> · <a href="#/stats?tab=viz">Visualizer</a>.</p></div>';
-    b.innerHTML = h;
+    var p = F.Coach.stats(), UI = F.pathUI, c = p.cur, o = F.Coach.card(p);
+    b.innerHTML = (o ? UI.now(o) : '<section class="now s-stats"><h2>Every step is done 🎉</h2><p>Take another mock final if you want more practice, or rest.</p></section>') +
+      (c && c.n === 2 && !o.resume ? '<p class="small skip-ai">No AI at hand? <button type="button" class="btn sm" id="skipAI">Skip this step for now</button></p>' : "") +
+      '<div class="card"><h2>Your six steps</h2>' + UI.steps(p) + "</div>" + UI.waiting() + F.ui.more("What do Attempted, Correct and Mastered mean? (your numbers)", UI.words(p.counts));
+    var sk = b.querySelector("#skipAI"); if (sk) sk.onclick = function () { st().settings.skipAI = true; F.store.save(); F.render(); };
   };
-  function nextStep(o, r, s) {
-    if (s && !s.end) return '<p class="small">You have an unfinished session (' + s.done.length + " of " + (s.size || "∞") + ' done).</p><a class="btn primary" href="#/stats?tab=solve&sess=1">Continue session →</a>';
-    if (o.tried < o.qTotal) return '<p class="small">Work through the professor\'s practice test first — it defines the exam\'s scope. ' + (o.qTotal - o.tried) + " questions not tried yet.</p>" + '<a class="btn primary" href="#/stats?tab=solve&q=' + OFF.qs.filter(function (q) { return !WB.qState(q).tried; })[0].id + '">Start the next official question →</a>';
-    var wl = WB.weakList();
-    if (wl.length) return '<p class="small">Most frequent recent mistake: <strong>' + esc(wl[0].name) + "</strong> (" + wl[0].n + "×).</p><a class=\"btn primary\" href=\"#/stats?tab=work&start=weak\">Weakness training (" + st().settings.sessLen + " questions) →</a>";
-    if (o.pMastered < o.pTotal) return '<p class="small">' + (o.pTotal - o.pMastered) + " official answer parts are not mastered yet.</p><a class=\"btn primary\" href=\"#/stats?tab=test\">Review the practice test →</a>";
-    return '<p class="small">Official test mastered. Now prove it on unfamiliar problems.</p><a class="btn primary" href="#/stats?tab=mock">Take a mock final →</a>';
-  }
+  /* everything else, one click away */
+  V.tools = function (b) {
+    var w = st();
+    b.innerHTML = '<h2 class="section-t">Extra practice</h2>' + F.ui.tiles([
+      tile("✍️", "Daily practice", w.settings.sessLen + " questions, chosen for you", "#/stats?tab=work&start=daily"),
+      tile("🎯", "Weakness training", "Built from your real mistakes", "#/stats?tab=work&start=weak"),
+      tile("📚", "Topic practice", "One exam topic", "#/stats?tab=work"),
+      tile("🧠", "Advanced practice", "No method named, you decide", "#/stats?tab=work&start=adv"),
+      tile("❓", "Quick quizzes", "133 short questions", "#/stats?tab=start"),
+      tile("🗄️", "Older practice exams", "Five short-answer exams", "#/exams?subject=stats")], "sm") +
+      '<h2 class="section-t">Look something up</h2>' + F.ui.tiles([
+      tile("📖", "Study guide", "The professor's guide, condensed", "#/stats?tab=guide"),
+      tile("🧮", "Formulas", "And when to use them", "#/stats?tab=formulas"),
+      tile("📋", "z and t tables", "Look up values", "#/stats?tab=tables"),
+      tile("🔢", "Calculators", "Check your arithmetic", "#/stats?tab=calc"),
+      tile("📈", "Visualizer", "Curves and p-values", "#/stats?tab=viz"),
+      tile("📌", "Exam details", "What is confirmed", "#/stats?tab=overview")], "sm") +
+      '<h2 class="section-t">Your work</h2>' + F.ui.tiles([
+      tile("🗂️", "Mistake notebook", "Past handwritten attempts", "#/stats?tab=notebook"),
+      tile("📊", "Readiness", "Detailed numbers", "#/stats?tab=ready")], "sm");
+  };
 
   V.test = function (b) {
     var o = WB.official(), h = '<div class="card"><div class="card-h"><h2>' + esc(OFF.title) + '</h2><span class="tiny muted">12 questions · 29 answer parts · original wording</span></div><p class="small"><strong>Instructions:</strong> ' + esc(OFF.instructions) + "</p>" +
@@ -248,7 +251,7 @@
         sec[1].map(function (n) {
           var q = OFF.qs[n - 1], s = o.list[n - 1];
           var stt = s.mastered ? '<span class="good">mastered</span>' : s.tried ? "practising" : "not tried";
-          return "<tr><td>" + n + "</td><td>" + esc(q.title) + "</td><td>" + s.parts.map(function (p, i) { var k = p.tried ? p.status : "unanswered", S = F.AS.STATUS[k]; return '<span class="as-dot ' + k + '" title="' + esc((q.parts[i].label || "answer") + " " + (p.tried ? S[1] : "Not tried") + (p.mastered ? ", mastered" : "")) + '">' + S[0] + (p.mastered ? "★" : "") + "</span>"; }).join(" ") + "</td><td>" + stt + '</td><td><a class="btn sm' + (s.tried ? "" : " primary") + '" href="#/stats?tab=solve&q=' + q.id + '">' + (s.tried ? "Again" : "Solve") + "</a></td></tr>";
+          return "<tr><td>" + n + "</td><td>" + esc(q.title) + "</td><td>" + s.parts.map(function (p, i) { var k = p.tried ? p.status : "unanswered", S = F.AS.STATUS[k]; return '<span class="as-dot ' + k + '" title="' + esc((q.parts[i].label || "answer") + " " + (p.tried ? S[1] : "Not tried") + (p.mastered ? ", mastered" : "")) + '">' + S[0] + (p.mastered ? "★" : "") + "</span>"; }).join(" ") + "</td><td>" + stt + '</td><td><a class="btn sm' + (!s.tried && !o.list.slice(0, n - 1).some(function (x) { return !x.tried; }) ? " primary" : "") + '" href="#/stats?tab=solve&q=' + q.id + '">' + (s.tried ? "Again" : "Solve") + "</a></td></tr>";
         }).join("") + "</tbody></table></div>";
     });
     b.innerHTML = h;
