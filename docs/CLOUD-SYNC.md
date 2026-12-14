@@ -1,6 +1,6 @@
 # Cloud sync: setup, migration and tests
 
-Until you finish part 1, sync is **off** and Finals HQ works as before: everything is saved on the device only.
+Part 1 is **done** (December 14, 2026): the project exists, the setup script has run and `js/config.js` is filled in. Continue with part 2 on each device. Until you turn sync on there, everything is saved on that device only.
 
 ## 1. Set it up once (about 10 minutes, on the MacBook)
 
@@ -93,13 +93,15 @@ Tested with a local stand-in for Supabase: real PostgreSQL running this same `se
 - First migration, empty second device, live updates, handwriting, unfinished code and exams, offline and reconnect, conflicts, repeated and failed requests, expired sign-in (`sync.test.js`)
 - By hand in Chrome and Safari 27 on a Mac: update from v11 to v12 with saved work, opening offline, sign-in and first sync, 22 pages at MacBook, iPad and iPhone sizes
 
+- On the real Supabase project, without any study data: setup script, saving and reading with the account, repeated saving, another account, visitors, private files, sign-ups turned off
+
 **Not tested yet:**
 
-- A real Supabase project. This needs part 1 above.
+- Real progress moving between two devices through the real project. Part 2, step 3 is this check.
 - A real iPad or iPhone, and Apple Pencil.
 
 ## 7. Publishing a change
 
-1. Change `fhq-v12` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
+1. Change `fhq-v13` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
 2. Run the tests.
 3. Merge into `main` and push. GitHub Pages publishes it in a minute or two. Saved work is not touched.

@@ -15,6 +15,7 @@ exports.device = function (o) {
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx; vm.createContext(ctx);
   const want = files.filter(f => /content\/|grading|statmath|js\/(core|db|config|records|sync|engine|planner|cloud|coach|assess)\.js|js\/wb\/|js\/gym\/(engine|bank|topics|exercises|.*data.*)|vendor\/supabase/.test(f));
   want.forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), ctx, f));
+  ctx.FHQ_CLOUD = {url: "", key: ""}; // tests never talk to the real project
   const F = ctx.FHQ; F.ui = Object.assign(F.ui || {}, {toast: m => { ctx.lastToast = m; }}); F.render = () => {}; F.store.load(); F.WB.ensure(); if (F.G) F.G.ensure(F.S);
   F.Ink = F.Ink || {strokeCount: d => d ? d.pages.reduce((a, p) => a + p.s.length, 0) : 0, load: id => F.DB.get("ink", id)};
   return {F, ctx, mem, on, files: want, fire: (t, e) => (on[t] || []).forEach(f => f(e || {}))};
