@@ -2,6 +2,12 @@
 (function () {
   var F = FHQ, U = F.u;
   F.store.load();
+  /* once, before the first use of the worksheet version: a copy of everything (answers, progress, all handwriting). It is kept for good:
+     Settings → Data → Snapshots. Nothing is converted; this is only a safety net. */
+  (function () {
+    var K = "finalsHQ.copy-v15", raw; try { raw = localStorage.getItem("finalsHQ.v1"); if (localStorage.getItem(K) || !raw) { if (!raw) localStorage.setItem(K, "new"); return; } } catch (e) { return; }
+    F.DB.snapshot("Before the worksheet update (version 15)", raw, true, true).then(function () { localStorage.setItem(K, new Date().toISOString()); }).catch(function (e) { console.warn("Safety copy", e); });
+  })();
   if (!F.S.settings.themeV2) { if (F.S.settings.theme === "auto") F.S.settings.theme = "light"; F.S.settings.themeV2 = true; F.store.save(); }
   F.applyTheme = function () {
     var t = F.S.settings.theme, dark = t === "dark" || (t === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);

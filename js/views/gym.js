@@ -4,7 +4,7 @@
 (function () {
   var F = FHQ, U = F.u, G = F.G, PY = F.PY, GE = F.GE, R = F.gymRef;
   var MARK = "____";
-  var MODES = {endless: "Endless practice", weak: "Weakness mode", topic: "Topic practice", review: "Professor's Review", debug: "Debugging", diag: "Coding diagnostic"};
+  var MODES = {endless: "Endless practice", weak: "Weakness mode", topic: "Topic practice", review: "Professor's Review", debug: "Debugging", focus: "Focused Review — Files & OOP", diag: "Coding diagnostic"};
   var KIND = {line: "Write one line", code: "Write code", debug: "Fix the bug", script: "IDLE statements"};
   var SECTIONS = {1: "Hashing & passwords", 2: "Classes & inheritance", 3: "Marist Exchange methods (review's simplified rows)", 4: "IDLE shell statements (real baseline code)", 5: "Files"};
   var TABS = [["home", "My steps"], ["code", "Code"], ["review", "Professor's review"], ["paper", "Handwritten"], ["pexam", "Paper finals"], ["tools", "More"]], TSUB = {first: "tools", trace: "tools", exam: "tools", shell: "tools", ready: "tools", stats: "tools", data: "tools", sessdone: "home"};
@@ -64,10 +64,10 @@
     var v = q.v || "home", fns = [];
     setCleanup(fns);
     if (st().activePaper && BLOCK_IN_PAPER[v]) { el.innerHTML = header(v) + '<div class="card"><h2>Not available during the paper final</h2><p class="small">Running code, hints, solutions and practice are locked until you submit. The official reference sheet stays available.</p><div class="row"><a class="btn primary" href="#/prog?v=pexam">Return to the exam</a><a class="btn" href="#/prog?v=data">Reference sheet</a></div></div>'; return; }
-    if (q.startsess != null) { // start a finite session from a link, then drop the parameter from the address
+    if (q.startsess != null && !st().activePaper) { // start a finite session from a link, then drop the parameter from the address
       var kind = {code: "code", first: "first", trace: "trace", paper: "paper"}[v] || "code";
       G.sessStart(kind, +q.startsess, q.mode || null, q.topic || null);
-      history.replaceState(null, "", location.hash.replace(/&startsess=\d+/, ""));
+      history.replaceState(null, "", location.hash.replace(/&startsess=\d+/, "").replace(/&startsess=$/, ""));
     }
     var P = F.gymPaper || {};
     var fn = {home: home, tools: tools, code: code, review: review, exam: exam, shell: shell, stats: stats, data: data, first: P.first, trace: P.trace, paper: P.paper, pexam: P.pexam, ready: P.ready, sessdone: P.sessdone}[v] || home;
@@ -79,8 +79,13 @@
   function kpi(v, l) { return '<div class="gk"><div class="kpi">' + esc(v) + '</div><div class="tiny muted">' + esc(l) + "</div></div>"; }
   function home(el, q, fns) {
     var p = F.Coach.coding(), k = p.counts, o = F.Coach.card(p);
-    el.innerHTML = header("home") + (o ? F.pathUI.now(o, "Continue Coding") : '<section class="now s-prog"><h2>Every step is done 🎉</h2><p>Take another paper final if you want more practice, or rest.</p></section>') + '<div class="card"><h2>Your four steps</h2>' + F.pathUI.steps(p) + "</div>" +
+    el.innerHTML = header("home") + (o ? F.pathUI.now(o, "Continue Coding") : '<section class="now s-prog"><h2>Every step is done 🎉</h2><p>Take another paper final if you want more practice, or rest.</p></section>') + '<div class="card"><h2>Your four steps</h2>' + F.pathUI.steps(p) + "</div>" + focusCard() +
       '<div class="trio"><div><b>' + k.alone + '</b><span>solved on your own</span></div><div><b>' + k.helped + '</b><span>solved with hints or the solution</span></div><div><b>' + k.open + "</b><span>tried, not solved yet</span></div></div>";
+  }
+  function focusCard() {
+    var g = st(), n = G.FOCUS.filter(function (x) { return g.ex[x.id] && g.ex[x.id].indep || g.paper.some(function (a) { return a.ex === x.id && F.gymPaper.paperScore(a).v >= 0.8; }); }).length;
+    function go(kind, label) { var s = G.sess(kind), b = "#/prog?v=" + kind + "&mode=focus"; return "<div><span class=\"small\"><strong>" + label + "</strong></span> " + (s && s.mode === "focus" && !G.sessFull(kind) ? '<a class="btn sm primary" href="' + b + '">Continue (' + s.items.length + " of " + s.size + ")</a>" : [3, 6].map(function (k) { return '<a class="btn sm" href="' + b + "&startsess=" + k + '">' + k + " questions</a>"; }).join(" ")) + "</div>"; }
+    return '<div class="card" id="focusCard"><div class="card-h"><h2>Focused Review — Files & OOP</h2>' + (n ? '<span class="tiny muted">' + n + " of 12 solved</span>" : "") + '</div><p class="small">Short sessions on files and classes, from easy to exam style. Optional: it does not change your four steps.</p><div class="row" style="gap:.5rem 1.4rem">' + go("code", "On the computer") + go("paper", "By hand, on a worksheet") + "</div></div>";
   }
   /* all modes, levels and data, one click away */
   function tools(el, q, fns) {
@@ -174,6 +179,7 @@
     rows.push(["st", "Data structure", x.struct === "baseline" ? "Baseline rows — Members 6 columns, Items 7 columns." : x.struct === "review" ? "<strong>Review guide's simplified Items row (5 columns)</strong> — not the baseline row." : "Only the data in this problem."]);
     return '<div class="gx-av">' + rows.map(function (r) { return '<div class="av-' + r[0] + '"><span>' + r[1] + "</span><div>" + r[2] + "</div></div>"; }).join("") + "</div>";
   }
+  function givenHtml(L) { return L.map(function (c) { return '<div class="given-h">' + esc(c.t) + '</div><pre class="code tiny-code">' + esc(c.c) + "</pre>"; }).join(""); }
   function exampleLine(t) {
     var e = t.exp || {};
     if (t.call) return t.call + (t.ret !== false && "ret" in e ? "   →   " + pyRepr(e.ret) : "");
@@ -183,7 +189,8 @@
     var h = '<div class="gx-meta"><span class="pill">Level ' + x.lv + '</span><span class="pill">' + esc(x.t === "review" ? "Review " + x.rq + " · " + SECTIONS[x.sec] : G.topicName(x.t)) + '</span><span class="pill">' + KIND[x.kind] + "</span>" + (o.exam ? "" : '<span class="pill">' + esc(MODES[o.mode] || "") + "</span>") + "</div>";
     h += '<h2 class="gx-title">' + esc(x.title) + "</h2>";
     if (o.why) h += '<div class="tiny muted">Why this one: ' + esc(o.why) + "</div>";
-    h += '<div class="gx-prompt">' + md(x.prompt) + "</div>";
+    h += '<div class="gx-prompt">' + md(o.paper ? F.Sheet.prompt(x) : x.prompt) + "</div>" + (o.given || "");
+    var ctx = !o.paper && F.Sheet ? F.Sheet.context(x) : []; if (ctx.length) h += F.ui.more("Show the code and data this question uses", givenHtml(ctx));
     if (F.gymBrief) h += F.gymBrief.html(x, {noExample: !!x.example});
     if (x.example) h += '<div class="small">' + md(x.example) + "</div>";
     if (x.orig) h += F.ui.more("Professor's original wording", '<pre class="gx-orig">' + esc(x.orig) + "</pre>", !!o.exam);
@@ -665,5 +672,5 @@
     refPanel(el.querySelector("#refPage"), "baseline", false, {});
   }
   /* shared with js/views/progpaper.js (handwritten, first-attempt, mental execution, paper finals) */
-  F.gymUI = {header: header, refPanel: refPanel, probHtml: probHtml, starterRaw: starterRaw, solCode: solCode, codeOf: codeOf, hashFor: hashFor, wirePill: wirePill, errHtml: errHtml, testsHtml: testsHtml, failHtml: failHtml, loadText: loadText, SECTIONS: SECTIONS, KIND: KIND, kpi: kpi};
+  F.gymUI = {header: header, refPanel: refPanel, probHtml: probHtml, givenHtml: givenHtml, starterRaw: starterRaw, solCode: solCode, codeOf: codeOf, hashFor: hashFor, wirePill: wirePill, errHtml: errHtml, testsHtml: testsHtml, failHtml: failHtml, loadText: loadText, SECTIONS: SECTIONS, KIND: KIND, kpi: kpi};
 })();

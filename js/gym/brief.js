@@ -114,7 +114,7 @@
     if (kinds.ret) b.produce.push("**Return** the result with `return` (the tests use the returned value — printing it is not enough).");
     if (kinds.out) b.produce.push("**Print** exactly the lines shown in the example (spelling, spaces and order matter).");
     if (kinds.state && cls.length) b.produce.push("The tests create objects, call the methods and then check the attributes and results, as in the example.");
-    else if (kinds.state && !kinds.ret) b.produce.push(x.kind === "line" ? "Create / change the variable the task names." : "**Change** the list or object that is passed in (in place). Nothing needs to be returned.");
+    else if (kinds.state && !kinds.ret) b.produce.push(x.kind === "line" ? "Create / change the variable the task names." : "**Change** the list or object the task names (in place). " + (/return/i.test(x.prompt) && /\breturn[ \t]+\S/.test(x.sol) ? "Also **return** what the task asks for." : "Nothing needs to be returned."));
     else if (kinds.state) b.produce.push("Some tests also check that a list or object was changed correctly.");
     if (kinds.files) b.produce.push("**Save** the result to the file the task names (the tests read the file afterwards).");
     /* example */

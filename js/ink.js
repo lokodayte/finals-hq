@@ -8,6 +8,8 @@
      unlimited pages, zoom and pan, full-window mode.
    - Saved to IndexedDB (F.DB "ink" store) shortly after every stroke; the status line only says "Saved"
      after the database confirmed the write. Failures are shown in red and as a toast.
+   - Worksheets: a drawing may carry a printed PDF worksheet (doc.ws, made by F.Sheet). It is stored with the writing, so
+     both always belong together; the first doc.ws.pages.length pages are printed pages, pages after that are extra paper.
    - Export: PNG of a page, one PDF with all pages, multi-answer PDFs (sessions, exams, AI-review packages). */
 (function () {
   var F = FHQ, U = F.u, DB = F.DB;
@@ -30,9 +32,16 @@
   Ink.settings = settings;
 
   /* ---------------------------------------------------------------- documents */
-  Ink.blank = function (id, meta, paper) {
-    return {id: id, v: 1, created: Date.now(), updated: 0, meta: meta || {}, paper: Object.assign({type: "lined", guides: false, margin: false}, paper || {}), pages: [{s: []}], locked: false, dev: F.S && F.S.deviceId};
+  Ink.blank = function (id, meta, paper, ws) {
+    var d = blank(id, ws ? Object.assign({}, meta, {ws: ws.id}) : meta, paper);
+    if (ws) { d.ws = ws; d.pages = ws.pages.map(function () { return {s: []}; }); }
+    return d;
   };
+  /* number of printed pages (0 = blank-page drawing) */
+  Ink.printed = function (doc) { return doc && doc.ws ? doc.ws.pages.length : 0; };
+  function blank(id, meta, paper) {
+    return {id: id, v: 1, created: Date.now(), updated: 0, meta: meta || {}, paper: Object.assign({type: "lined", guides: false, margin: false}, paper || {}), pages: [{s: []}], locked: false, dev: F.S && F.S.deviceId};
+  }
   Ink.load = function (id) { return DB.get("ink", id); };
   Ink.strokeCount = function (doc) { return doc ? doc.pages.reduce(function (a, p) { return a + p.s.length; }, 0) : 0; };
   /* copy a document to a new id (used to freeze a submitted answer and keep working on a separate copy) */
@@ -96,21 +105,24 @@
     }
     ctx.restore();
   }
-  function drawPage(ctx, doc, i, top, label) {
+  function drawPage(ctx, doc, i, top, label, bg) { // bg: picture of the printed worksheet page
     ctx.fillStyle = "#ffffff"; ctx.fillRect(0, top, PW, PH);
-    paperDraw(ctx, doc.paper || {type: "lined"}, top);
+    var np = Ink.printed(doc), printed = i < np;
+    if (!printed) paperDraw(ctx, doc.paper || {type: "lined"}, top); else if (bg) { ctx.imageSmoothingQuality = "high"; ctx.drawImage(bg, 0, top, PW, F.Sheet.PAGE_U); } else if (label !== false) { ctx.fillStyle = "#9ca3af"; ctx.font = "20px -apple-system, Segoe UI, sans-serif"; ctx.fillText("Loading the question…", 66, top + 80); }
     var pg = doc.pages[i];
     pg.s.forEach(function (st) { if (st.t === "hl") drawStroke(ctx, st, top); });
     pg.s.forEach(function (st) { if (st.t !== "hl") drawStroke(ctx, st, top); });
-    if (label !== false) { ctx.fillStyle = "#9ca3af"; ctx.font = "16px -apple-system, Segoe UI, sans-serif"; ctx.textAlign = "right"; ctx.fillText("Page " + (i + 1) + " of " + doc.pages.length, PW - 28, top + PH - 18); ctx.textAlign = "left"; }
+    if (label !== false && !printed) { ctx.fillStyle = "#9ca3af"; ctx.font = "16px -apple-system, Segoe UI, sans-serif"; ctx.textAlign = "right"; ctx.fillText("Page " + (i + 1) + " of " + doc.pages.length, PW - 28, top + PH - 18); ctx.textAlign = "left"; }
   }
   /* full-resolution page image (white paper), used for PNG/PDF export and thumbnails */
-  Ink.renderPage = function (doc, i, scale) {
+  Ink.renderPage = function (doc, i, scale, bg) {
     scale = scale || 1.6;
     var c = document.createElement("canvas"); c.width = Math.round(PW * scale); c.height = Math.round(PH * scale);
-    var ctx = c.getContext("2d"); ctx.setTransform(scale, 0, 0, scale, 0, 0); drawPage(ctx, doc, i, 0);
+    var ctx = c.getContext("2d"); ctx.setTransform(scale, 0, 0, scale, 0, 0); drawPage(ctx, doc, i, 0, undefined, bg);
     return c;
   };
+  /* the same with the printed worksheet page behind the writing → Promise */
+  Ink.pageImage = function (doc, i, scale) { return i < Ink.printed(doc) ? F.Sheet.bitmap(doc.ws, i, PW * scale).then(function (bg) { var c = Ink.renderPage(doc, i, scale, bg); bg.width = 0; return c; }) : Promise.resolve(Ink.renderPage(doc, i, scale)); };
   /* a page of plain text (question, data, requirements) for export packages */
   Ink.textPages = function (title, text, scale) {
     scale = scale || 1.6;
@@ -171,18 +183,21 @@
     Ink.download(blob, name); return Promise.resolve();
   };
   function canvasBlob(c) { return new Promise(function (res) { c.toBlob(function (b) { res(b); }, "image/png"); }); }
-  Ink.pagePNG = function (doc, i) { return canvasBlob(Ink.renderPage(doc, i, 2)); };
+  Ink.pagePNG = function (doc, i) { return Ink.pageImage(doc, i, 2).then(canvasBlob); };
   /* items: [{title, text, docId, doc, skipEmpty}] → one PDF: optional text page(s), then the handwriting pages */
   Ink.packagePDF = function (items) {
     return Promise.all(items.map(function (it) { return it.doc ? Promise.resolve(it.doc) : it.docId ? Ink.load(it.docId).catch(function () { return null; }) : Promise.resolve(null); })).then(function (docs) {
-      var pages = [];
+      var pages = [], p = Promise.resolve();
       items.forEach(function (it, k) {
-        if (it.title || it.text) pages = pages.concat(Ink.textPages(it.title || "", it.text || ""));
-        var d = docs[k];
-        if (d && Ink.strokeCount(d)) d.pages.forEach(function (pg, i) { if (pg.s.length || i === 0) pages.push(Ink.renderPage(d, i, 1.4)); });
-        else if (it.docId) pages = pages.concat(Ink.textPages("(no handwriting saved for this answer)", ""));
+        p = p.then(function () {
+          if (it.title || it.text) pages = pages.concat(Ink.textPages(it.title || "", it.text || ""));
+          var d = docs[k], q = Promise.resolve();
+          if (d && Ink.strokeCount(d)) d.pages.forEach(function (pg, i) { if (pg.s.length || i === 0) q = q.then(function () { return Ink.pageImage(d, i, 1.4); }).then(function (c) { pages.push(c); }); });
+          else if (it.docId) pages = pages.concat(Ink.textPages("(no handwriting saved for this answer)", ""));
+          return q;
+        });
       });
-      return Ink.pdf(pages);
+      return p.then(function () { return Ink.pdf(pages); });
     });
   };
 
@@ -244,12 +259,12 @@
     function saveSettings() { F.store.saveSoon(); }
 
     function moreMenu() {
-      var p = doc.paper, papers = [["lined", "Lined"], ["grid", "Grid"], ["blank", "Blank"], ["code", "Code paper"]];
-      var m = F.ui.modal("Writing options", (ro ? "" : '<h4>Paper</h4><div class="row">' + papers.map(function (x) { return '<button class="btn' + (p.type === x[0] ? " primary" : "") + '" data-paper="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
-        (p.type === "code" ? '<label class="row small" style="margin-top:.5rem"><input type="checkbox" id="inkGuides"' + (p.guides ? " checked" : "") + '> Indentation guides (dotted lines every 4 spaces)</label><label class="row small"><input type="checkbox" id="inkMargin"' + (p.margin ? " checked" : "") + "> Left margin line</label>" : "") +
+      var p = doc.paper, np = Ink.printed(doc), onPrint = curPage() < np, papers = [["lined", "Lined"], ["grid", "Grid"], ["blank", "Blank"], ["code", "Code paper"]];
+      var m = F.ui.modal("Writing options", (ro ? "" : np ? '<p class="small">This is a printed worksheet. With “＋ Page” you can add extra pages after it.</p>' : '<h4>Paper</h4><div class="row">' + papers.map(function (x) { return '<button class="btn' + (p.type === x[0] ? " primary" : "") + '" data-paper="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+        (!np && p.type === "code" ? '<label class="row small" style="margin-top:.5rem"><input type="checkbox" id="inkGuides"' + (p.guides ? " checked" : "") + '> Indentation guides (dotted lines every 4 spaces)</label><label class="row small"><input type="checkbox" id="inkMargin"' + (p.margin ? " checked" : "") + "> Left margin line</label>" : "") +
         '<label class="row small" style="margin-top:.5rem"><input type="checkbox" id="inkPress"' + (set.pressure ? " checked" : "") + "> Pressure-sensitive ink (Apple Pencil)</label>") +
         '<h4>Export</h4><div class="row"><button class="btn" data-x="png">This page as PNG</button><button class="btn" data-x="pdf">All pages as PDF</button></div>' +
-        (ro ? "" : '<h4>Page</h4><div class="row"><button class="btn danger" data-x="clear">Clear this page…</button>' + (doc.pages.length > 1 ? '<button class="btn danger" data-x="delpage">Delete this page…</button>' : "") + "</div>") +
+        (ro ? "" : '<h4>Page</h4><div class="row"><button class="btn danger" data-x="clear">Clear my writing on this page…</button>' + (doc.pages.length > 1 && !onPrint ? '<button class="btn danger" data-x="delpage">Delete this page…</button>' : "") + "</div>") +
         '<p class="tiny muted" style="margin-top:.6rem">Pages: ' + doc.pages.length + " · strokes: " + Ink.strokeCount(doc) + " · " + (doc.locked ? "submitted — read-only" : "saved automatically on this device") + "</p>", {});
       m.el.querySelectorAll("[data-paper]").forEach(function (b) { b.onclick = function () { doc.paper.type = b.getAttribute("data-paper"); if (doc.paper.type === "code" && o.codeDefaults) Object.assign(doc.paper, o.codeDefaults); changed(); m.close(); redraw(); moreMenu(); }; });
       var g = m.el.querySelector("#inkGuides"); if (g) g.onchange = function () { doc.paper.guides = g.checked; changed(); redraw(); };
@@ -259,7 +274,8 @@
         b.onclick = function () {
           var x = b.getAttribute("data-x"), name = (o.fileName || "finals-hq-handwriting") ;
           if (x === "png") Ink.pagePNG(doc, curPage()).then(function (bl) { Ink.deliver(bl, name + "-p" + (curPage() + 1) + ".png"); });
-          if (x === "pdf") Ink.packagePDF([{doc: doc, title: o.exportTitle || "", text: o.exportText || ""}]).then(function (bl) { Ink.deliver(bl, name + ".pdf"); });
+          if (x === "pdf" && np) F.Sheet.exportPDF([{doc: doc}], null, {title: name}).then(function (u8) { Ink.deliver(new Blob([u8], {type: "application/pdf"}), name + ".pdf"); }).catch(function (e) { F.ui.toast("The PDF could not be made: " + e.message, "bad"); });
+          else if (x === "pdf") Ink.packagePDF([{doc: doc, title: o.exportTitle || "", text: o.exportText || ""}]).then(function (bl) { Ink.deliver(bl, name + ".pdf"); });
           if (x === "clear") { m.close(); F.ui.confirm("Clear everything on page " + (curPage() + 1) + "? You can undo this.", function () { var i = curPage(), old = doc.pages[i].s; if (!old.length) return; doc.pages[i].s = []; push({k: "clear", page: i, strokes: old}); changed(); redraw(); }); }
           if (x === "delpage") { m.close(); F.ui.confirm("Delete page " + (curPage() + 1) + " and its writing?", function () { var i = curPage(); push({k: "delpage", page: i, pg: doc.pages[i]}); doc.pages.splice(i, 1); changed(); layout(); goPage(Math.min(i, doc.pages.length - 1)); }); }
         };
@@ -318,10 +334,21 @@
       for (var i = 0; i < doc.pages.length; i++) {
         var t = pageTop(i); if (t > y1 || t + PH < y0) continue;
         ctx.save(); ctx.shadowColor = "rgba(0,0,0,.12)"; ctx.shadowBlur = 8 / view.s; ctx.fillStyle = "#fff"; ctx.fillRect(0, t, PW, PH); ctx.restore();
-        drawPage(ctx, doc, i, t);
+        var bg = null, px = PW * view.s * dpr, fresh = function () { if (!destroyed) redraw(); };
+        if (i < Ink.printed(doc)) bg = F.Sheet.bg(doc.ws, i, px, fresh);
+        drawPage(ctx, doc, i, t, undefined, bg);
+        if (bg && px > 2500) sharp(i, t, y0, y1, fresh);
       }
       if (cur && cur.st) drawStroke(ctx, cur.st, pageTop(cur.page));
       pgEl.textContent = "Page " + (curPage() + 1) + " of " + doc.pages.length + (view.z !== 1 ? " · " + Math.round(view.z * 100) + "%" : "");
+    }
+
+    /* zoomed in: the visible part of the printed page again in full sharpness, then the writing on top of it */
+    function sharp(i, t, y0, y1, fresh) {
+      var s = view.s * dpr, x0 = Math.max(0, view.x), w = Math.min(PW, view.x + cssW / view.s) - x0, a = Math.max(0, y0 - t), b = Math.min(PH, y1 - t); if (w < 5 || b - a < 5 || i !== curPage()) return;
+      var d = F.Sheet.detail(doc.ws, i, {x: x0, y: a, w: w, h: b - a}, s, fresh); if (!d) return;
+      ctx.drawImage(d.c, d.r.x, t + d.r.y, d.c.width / d.s, d.c.height / d.s); var pg = doc.pages[i].s;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, t, PW, PH); ctx.clip(); pg.forEach(function (st) { if (st.t === "hl") drawStroke(ctx, st, t); }); pg.forEach(function (st) { if (st.t !== "hl") drawStroke(ctx, st, t); }); ctx.restore();
     }
 
     /* ---------- editing + history ---------- */
@@ -486,7 +513,10 @@
     /* ---------- load ---------- */
     var ready = (o.doc ? Promise.resolve(o.doc) : Ink.load(o.docId)).then(function (d) {
       if (destroyed) return;
-      doc = d || Ink.blank(o.docId, o.meta, o.paper);
+      doc = d || Ink.blank(o.docId, o.meta, o.paper, o.sheet);
+      // nothing written yet: take the newest worksheet. Once there is writing, the page it was written on never changes.
+      if (d && o.sheet && !d.locked && !Ink.strokeCount(d) && (!d.ws || d.ws.id !== o.sheet.id)) doc = Ink.blank(o.docId, o.meta, o.paper, o.sheet);
+      while (doc.pages.length < Ink.printed(doc)) doc.pages.push({s: []});
       if (!doc.pages || !doc.pages.length) doc.pages = [{s: []}];
       if (doc.locked) ro = true;
       host.querySelector(".ink-load").remove();
@@ -523,8 +553,8 @@
   /* small read-only preview image of a saved answer (first page) */
   Ink.thumb = function (docId, width) {
     return Ink.load(docId).then(function (d) {
-      if (!d) return null;
-      var c = Ink.renderPage(d, 0, (width || 240) / PW); return {url: c.toDataURL("image/png"), pages: d.pages.length, strokes: Ink.strokeCount(d), locked: d.locked, updated: d.updated};
+      if (!d) return null; var i = 0; if (Ink.printed(d)) d.pages.some(function (p, k) { if (p.s.length) { i = k; return true; } return false; }); // a worksheet: the first page with writing
+      return Ink.pageImage(d, i, (width || 240) / PW * (Ink.printed(d) ? 2 : 1)).then(function (c) { return {url: c.toDataURL("image/png"), pages: d.pages.length, strokes: Ink.strokeCount(d), locked: d.locked, updated: d.updated}; });
     });
   };
 })();

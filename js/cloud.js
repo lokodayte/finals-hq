@@ -153,6 +153,7 @@
     var lp = inkPrint(l), rp = inkPrint(r); if (same(lp, rp)) return {doc: l}; if (same(bp, lp)) return {doc: r}; if (same(bp, rp)) return {doc: l};
     var nl = cnt(l), nr = cnt(r); if (!bp) { if (!nl) return {doc: r}; if (!nr) return {doc: l}; }
     var newer = (r.updated || r.lockedAt || 0) > (l.updated || l.lockedAt || 0) ? r : l, other = newer === r ? l : r;
+    if ((l.ws || {}).id !== (r.ws || {}).id) return !nl ? {doc: r} : !nr ? {doc: l} : {doc: newer, copy: other}; // written on two different printed pages: never join them
     if (!bp || l.locked || r.locked) { if (l.locked !== r.locked) { newer = l.locked ? l : r; other = newer === l ? r : l; } return {doc: newer, copy: other}; }
     var pages = [], clash = false, n = Math.max(l.pages.length, r.pages.length);
     for (var i = 0; i < n; i++) {

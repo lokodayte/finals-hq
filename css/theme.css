@@ -645,6 +645,11 @@ body.ink-fs-on .sidebar,body.ink-fs-on .topbar{visibility:hidden}
   .pw.ink-fs .pw-q{max-height:30vh}
   .pw.ink-fs .pw-ink{height:auto}
 }
+/* printed worksheet: the question is on the page, so the page gets the whole width */
+.pw.sheet,.pw.sheet.ink-fs{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+@media (orientation:portrait),(max-width:899px){.pw.sheet .pw-ink{height:calc(100dvh - 9.5rem);min-height:480px}.pw.sheet.ink-fs .pw-ink{height:auto;min-height:0}}
+.sess-bar>a,.sess-bar .btn{white-space:nowrap}.seg{display:inline-flex;flex:none;white-space:nowrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg a{padding:.3rem .6rem;font-size:.82rem;text-decoration:none;color:var(--text);background:var(--panel)}.seg a.on{background:var(--accent);color:#fff}
+.given-h{font-size:.78rem;font-weight:700;color:var(--muted);margin:.5rem 0 .2rem}
 .pw-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.8rem .9rem}
 .pw-head{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;margin-bottom:.4rem}
 .sess-bar{display:flex;align-items:center;gap:.6rem;font-size:.85rem;margin:-.2rem 0 .5rem}

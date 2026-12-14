@@ -100,6 +100,7 @@
     function fail(L) { out.innerHTML = '<div class="notice bad small"><strong>Not imported. Nothing was changed.</strong>' + list(L) + "</div>"; }
     function check() {
       var d; try { d = A.parse(txt.value); } catch (e) { fail([e.message]); return; }
+      if (F.PG && F.PG.isMine(d)) { var t = txt.value; m.close(); F.PG.dialog({text: t}); return; } // handwritten programming answers
       A.validate(d, {ref: o.ref}).then(function (v) {
         if (v.errors.length) { fail(v.errors); return; }
         var sum = 0, n = 0; v.at.questions.forEach(function (q) { q.parts.forEach(function (p) { var r = v.rows.filter(function (x) { return x.p === p; })[0]; sum += r ? r.pts : p.earned; n += r && r.st === "needs_review" && p.status !== "unanswered" ? p.points : r ? 0 : p.pending; }); });

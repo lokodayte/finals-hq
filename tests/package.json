@@ -1,3 +1,3 @@
 {"name": "finals-hq-tests", "private": true, "description": "Development only: not part of the website",
- "scripts": {"test": "node records.test.js && node coach.test.js && node update.test.js && node security.test.js && node sync.test.js"},
+ "scripts": {"test": "node records.test.js && node coach.test.js && node update.test.js && node security.test.js && node worksheet.test.js && node sync.test.js"},
  "devDependencies": {"@electric-sql/pglite": "0.6.3", "fake-indexeddb": "6.2.9", "ws": "8.23.2"}}

@@ -164,6 +164,11 @@
   }
   function enqueue(id, due, why) { var g = G.st(); if (g.queue.some(function (q) { return q.id === id && q.why === why; })) return; g.queue.push({id: id, due: due, why: why}); }
   function enqueueRetention(id) { var g = G.st(); g.queue = g.queue.filter(function (q) { return !(q.id === id && q.why === "retention check"); }); g.queue.push({id: id, due: g.n + 12, why: "retention check"}); }
+  /* a concept you already showed on your own: another exercise with only the same skills, not harder, adds nothing new */
+  function covered(x) {
+    var g = G.st(), r = g.ex[x.id]; if (r && r.solved) return r.indep ? 1 : 0;
+    return G.bank.some(function (y) { var ry = g.ex[y.id]; return y !== x && ry && ry.indep && y.lv >= x.lv && G.topicOf(y) === G.topicOf(x) && y.kind !== "line" && (x.sk || []).every(function (k) { return (y.sk || []).indexOf(k) >= 0; }); }) ? 1 : 0;
+  }
   function overlap(a, b) { var s = 0; (a.sk || []).forEach(function (k) { if ((b.sk || []).indexOf(k) >= 0) s++; }); return s; }
   function sameSkill(x, lv, exclude) {
     var t = G.topicOf(x), c = G.bank.filter(function (y) { return y.t === t && exclude.indexOf(y.id) < 0 && y.kind !== "script"; });
@@ -181,27 +186,37 @@
   /* ---------------------------------------------------------------- selection */
   function candidates(t, L, mode) {
     var c = G.bank.filter(function (y) { return y.t === t && (mode !== "debug" || y.kind === "debug"); });
-    var g = G.st();
+    var g = G.st(), cov = {}; c.forEach(function (x) { cov[x.id] = covered(x); });
     c.sort(function (a, b) {
       var ra = g.ex[a.id], rb = g.ex[b.id];
       var fa = ra && ra.indep && g.n - (ra.lastIndepN || 0) < 30 ? 1 : 0, fb = rb && rb.indep && g.n - (rb.lastIndepN || 0) < 30 ? 1 : 0;
       var da = Math.abs(a.lv - L) + (a.lv > L ? 0.5 : 0), db = Math.abs(b.lv - L) + (b.lv > L ? 0.5 : 0);
-      return (fa - fb) || (da - db) || (seen(a.id) - seen(b.id)) || (a.id < b.id ? -1 : 1);
+      return (fa - fb) || (cov[a.id] - cov[b.id]) || (da - db) || (seen(a.id) - seen(b.id)) || (a.id < b.id ? -1 : 1);
     });
     return c;
   }
+  var PRIO = {file: 5, class: 5, inherit: 3}; // files and classes come up a little more often; every other topic stays in the mix
   function topicScore(t) {
     var g = G.st(), L = G.level(t), recent = g.log.filter(function (e) { return e.ev === "submit" && BY[e.id] && G.topicOf(BY[e.id]) === t; }).slice(-8);
     var fails = recent.filter(function (e) { return !e.pass; }).length, lastServed = g.served.lastIndexOf(t);
     var since = lastServed < 0 ? 99 : g.served.length - lastServed;
-    return L * 10 + G.topicInfo(t).indepDistinct - fails * 4 - Math.min(since, 10) * 1.5;
+    return L * 10 + G.topicInfo(t).indepDistinct - fails * 4 - Math.min(since, 10) * 1.5 - (PRIO[t] || 0);
   }
   G.weakTopics = function () {
     return G.TOPICS.map(function (t) {
       var info = G.topicInfo(t); return {t: t, score: info.failRate * 50 - info.level * 8 - info.indepDistinct, info: info};
     }).sort(function (a, b) { return (b.score - a.score) || (a.t < b.t ? -1 : 1); });
   };
-  /* mode: endless | weak | topic | debug | review | diag ; opts {topic, exclude} */
+  /* Focused Review — Files & OOP: 12 optional exercises (extra: 1 in the bank). They are never counted as open or failed work. */
+  G.FOCUS = (function () { var f = G.bank.filter(function (x) { return x.focus === "file"; }), o = G.bank.filter(function (x) { return x.focus === "oop"; }), out = []; f.forEach(function (x, i) { out.push(x); if (o[i]) out.push(o[i]); }); return out; })();
+  /* kind: code | paper. New ones first (files and classes in turn, easy → exam style), then tried but not solved, then covered or solved ones. */
+  G.nextFocus = function (kind) {
+    var g = G.st(), s = G.sess(kind), used = {}, best = {}; if (s) s.items.forEach(function (i) { used[i.id] = 1; });
+    if (kind === "paper") g.paper.forEach(function (a) { var v = F.gymPaper ? F.gymPaper.paperScore(a).v : null; best[a.ex] = Math.max(best[a.ex] || 0, v == null ? 0.5 : v); });
+    var L = G.FOCUS.map(function (x, i) { var r = g.ex[x.id], p = best[x.id], grp = kind === "paper" ? (p == null ? 0 : p < 0.8 ? 1 : 3) : r && r.indep ? 3 : r && r.tries ? 1 : covered(x) ? 2 : 0; return {id: x.id, k: (used[x.id] ? 10 : 0) + grp, i: i}; });
+    L.sort(function (a, b) { return a.k - b.k || a.i - b.i; }); return L[0] ? L[0].id : null;
+  };
+  /* mode: endless | weak | topic | debug | review | diag | focus ; opts {topic, exclude} */
   G.next = function (mode, opts) {
     opts = opts || {}; var g = G.st(), exclude = opts.exclude || [];
     function ok(id) { return BY[id] && exclude.indexOf(id) < 0; }
@@ -210,6 +225,7 @@
       var open = rv.filter(function (x) { var s = G.reviewStatus(x.id); return s !== "independent" && s !== "mastered" && ok(x.id); });
       return (open[0] || rv.filter(function (x) { return ok(x.id); })[0] || rv[0]).id;
     }
+    if (mode === "focus") return G.nextFocus("code");
     if (mode === "diag") { var d = G.diagList().filter(function (id) { return !(id in g.diag.res) && ok(id); }); return d[0] || null; }
     // 1. queued work that is due (filtered by mode)
     var due = g.queue.filter(function (q) { return q.due <= g.n && ok(q.id) && (mode !== "topic" || BY[q.id].t === opts.topic) && (mode !== "debug" || BY[q.id].kind === "debug"); })
@@ -245,7 +261,7 @@
   /* ---------------------------------------------------------------- diagnostic */
   G.diagList = function () {
     return ["func", "loop", "list", "calc", "class", "hash", "file", "mx"].map(function (t) {
-      var c = G.bank.filter(function (x) { return x.t === t && x.lv === 3 && x.kind === "code"; }).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+      var c = G.bank.filter(function (x) { return x.t === t && x.lv === 3 && x.kind === "code" && !x.extra; }).sort(function (a, b) { return a.id < b.id ? -1 : 1; });
       return c[0] && c[0].id;
     }).filter(Boolean);
   };
@@ -266,7 +282,7 @@
     var x = BY[qid]; if (!x) return [];
     var linked = G.bank.filter(function (y) { return y.review === qid; });
     var topics = {1: ["hash"], 2: ["class", "inherit"], 3: ["mx"], 4: ["mx"], 5: ["file"]}[x.sec] || ["mx"];
-    var scored = G.bank.filter(function (y) { return y.t !== "review" && y.review !== qid && topics.indexOf(y.t) >= 0 && y.kind !== "line"; })
+    var scored = G.bank.filter(function (y) { return y.t !== "review" && !y.extra && y.review !== qid && topics.indexOf(y.t) >= 0 && y.kind !== "line"; })
       .map(function (y) { return {y: y, s: overlap(x, y)}; }).filter(function (o) { return o.s >= 1; })
       .sort(function (a, b) { return (b.s - a.s) || (Math.abs(a.y.lv - x.lv) - Math.abs(b.y.lv - x.lv)) || (a.y.id < b.y.id ? -1 : 1); });
     var out = linked.concat(scored.filter(function (o) { return o.s >= 2; }).map(function (o) { return o.y; }));
@@ -286,7 +302,7 @@
 
   /* ---------------------------------------------------------------- stats */
   G.topicInfo = function (t) {
-    var g = G.st(), ids = G.bank.filter(function (x) { return x.t === t; }).map(function (x) { return x.id; });
+    var g = G.st(), ids = G.bank.filter(function (x) { return x.t === t && (!x.extra || g.ex[x.id] && g.ex[x.id].solved); }).map(function (x) { return x.id; });
     var indep = 0, solved = 0; ids.forEach(function (id) { var r = g.ex[id]; if (r && r.solved) solved++; if (r && r.indep) indep++; });
     var sub = g.log.filter(function (e) { return e.ev === "submit" && BY[e.id] && G.topicOf(BY[e.id]) === t; }).slice(-15);
     var failRate = sub.length ? sub.filter(function (e) { return !e.pass; }).length / sub.length : 0;
