@@ -37,16 +37,19 @@ Use the same web address and, on the iPad, always the same way in. Safari and an
 
 ## 3. What the status means
 
-| Status | Meaning |
-|---|---|
-| Synced | Everything is in your account. The Sync page shows the time. |
-| Saving changes | Saved on this device, being sent. |
-| Offline — saved locally | No connection. It is sent when the connection is back. |
-| Sync failed — retry available | Saved on this device. Press **Sync now**; the page shows the reason. |
+The dot at the top of every page shows the status. Point at it or tap it for details: connection, last successful sync, what is waiting, and **Sync now**.
 
+| Dot | Status | Meaning |
+|---|---|---|
+| Green | Synced | Everything is in your account. |
+| Gray | Saving changes | Saved on this device, being sent. |
+| Gray | Offline — saved locally | No connection. It is sent when the connection is back. |
+| Red | Sync failed — retry available | Saved on this device. Finals HQ keeps trying; the details show the reason. |
+
+- What you type is saved on the device at once. It is sent about 1.5 seconds after you stop typing. If you never pause, it is sent once a minute.
 - If you changed the same answer, code or drawing on two devices before they synced, both versions are kept. The Sync page shows the other one.
 - Theme, sound and pen settings stay separate on each device.
-- While you are typing on a page, changes to that page from another device wait until you pause or leave it.
+- While you are typing on a page, changes to that page from another device wait until you stop for a minute or leave the app. They never move the page or the cursor.
 - Supabase can pause a free project that is not used for a while. If sync fails after a long break, open the project in the Supabase dashboard and restore it. Your work on the devices is not affected.
 
 ## 4. Migration report: what happens to the saved work
@@ -102,6 +105,6 @@ Tested with a local stand-in for Supabase: real PostgreSQL running this same `se
 
 ## 7. Publishing a change
 
-1. Change `fhq-v13` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
+1. Change `fhq-v14` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
 2. Run the tests.
 3. Merge into `main` and push. GitHub Pages publishes it in a minute or two. Saved work is not touched.

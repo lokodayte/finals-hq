@@ -34,11 +34,28 @@
   };
 
   /* ---------------------------------------------------------------- sync: status in the top bar */
-  var CL = F.Cloud, DOT = {synced: "ok", saving: "wait", offline: "off", failed: "bad", signin: "bad", setup: "off", off: "off"};
+  var CL = F.Cloud, DOT = {synced: "ok", saving: "wait", offline: "wait", failed: "bad", signin: "bad", setup: "wait", off: "wait"};
   function ago(t) { if (!t) return "not yet"; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : new Date(t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}); }
   V.chip = function () {
-    var el = document.getElementById("syncChip"); if (!el) return; var s = CL.state; el.className = "sync-chip " + DOT[s.phase]; el.innerHTML = '<i aria-hidden="true"></i><span>' + esc(CL.label()) + "</span>"; el.title = s.on ? "Last sync: " + ago(s.last) : ""; el.setAttribute("aria-label", "Cloud sync: " + CL.label());
+    var el = document.getElementById("syncChip"); if (!el) return; var c = "sync-chip " + DOT[CL.state.phase];
+    if (el.className !== c) { el.className = c; el.setAttribute("aria-label", "Cloud sync: " + CL.label() + ". Show details"); } // only the colour of the dot ever changes
+    if (!pop.hidden) details();
   };
+  /* details: only on request (pointer on the dot, tap or Enter). They float above the page and take no room. */
+  var dot = document.getElementById("syncChip"), pop = document.getElementById("syncPop"), box = dot.parentNode, pinned = false, outT = 0;
+  pop.innerHTML = '<strong data-s="l"></strong><div class="small" data-s="d"></div><dl><dt>Connection</dt><dd data-s="c"></dd><dt>Last successful sync</dt><dd data-s="t"></dd><dt>Waiting to be sent</dt><dd data-s="p"></dd></dl><div class="row"><button type="button" class="btn sm" data-s="n">Sync now</button><a class="btn sm" href="#/sync">Open Sync</a></div>';
+  function details() {
+    var s = CL.state, v = {l: CL.label(), d: s.phase === "failed" && s.error ? s.error + " " + CL.detail() : CL.detail(), c: CL.online() ? "Online" : "Offline", t: ago(s.last), p: s.on ? s.pending ? s.pending + (s.pending === 1 ? " change" : " changes") : s.phase === "saving" ? "Your last changes" : "Nothing" : "Sync is off"};
+    Object.keys(v).forEach(function (k) { var e = pop.querySelector('[data-s="' + k + '"]'); if (e.textContent !== v[k]) e.textContent = v[k]; }); pop.querySelector('[data-s="n"]').hidden = !s.on;
+  }
+  function openPop(on) { clearTimeout(outT); if (on) details(); else pinned = false; pop.hidden = !on; dot.setAttribute("aria-expanded", on ? "true" : "false"); }
+  dot.onclick = function () { if (pinned) openPop(false); else { pinned = true; openPop(true); } };
+  pop.querySelector('[data-s="n"]').onclick = function () { CL.sync("button"); };
+  box.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") openPop(true); });
+  box.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !pinned) outT = setTimeout(function () { openPop(false); }, 250); });
+  document.addEventListener("pointerdown", function (e) { if (!pop.hidden && !box.contains(e.target)) openPop(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !pop.hidden) openPop(false); });
+  window.addEventListener("hashchange", function () { openPop(false); });
   CL.onStatus(function () { V.chip(); var b = document.getElementById("syncBox"); if (b && b._up) b._up(); });
 
   /* ---------------------------------------------------------------- sync page */

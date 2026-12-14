@@ -201,7 +201,9 @@
     var bar = host.querySelector(".ink-bar"), stage = host.querySelector(".ink-stage"), cv = host.querySelector(".ink-cv"), ctx = cv.getContext("2d");
     var stEl = host.querySelector(".ink-status"), pgEl = host.querySelector(".ink-pg");
 
-    function status(txt, kind) { statusState = kind || ""; stEl.textContent = txt; stEl.className = "ink-status " + (kind || ""); if (o.onStatus) o.onStatus(kind, txt); }
+    var waitT = 0; // "Saving…" is only written when saving takes longer than usual; otherwise the line would change with every stroke
+    function status(txt, kind) { statusState = kind || ""; clearTimeout(waitT); if (kind === "wait") { waitT = setTimeout(function () { paintStatus(txt, kind); }, 2500); return; } paintStatus(txt, kind); }
+    function paintStatus(txt, kind) { if (stEl.textContent === txt && stEl.className === "ink-status " + (kind || "")) return; stEl.textContent = txt; stEl.className = "ink-status " + (kind || ""); if (o.onStatus) o.onStatus(kind, txt); }
     function pageTop(i) { return i * (PH + GAP); }
     function totalH() { return doc ? doc.pages.length * (PH + GAP) - GAP : PH; }
 
@@ -345,11 +347,11 @@
     function addPage() { doc.pages.push({s: []}); push({k: "addpage", page: doc.pages.length - 1}); changed(); clamp(); goPage(doc.pages.length - 1); }
 
     /* ---------- saving ---------- */
-    function changed() { if (ro) return; dirty = true; status("Not saved yet…", "wait"); clearTimeout(saveT); saveT = setTimeout(flush, 450); if (o.onChange) o.onChange(doc); }
+    function changed() { if (ro) return; dirty = true; if (statusState !== "wait") status("Not saved yet…", "wait"); clearTimeout(saveT); saveT = setTimeout(flush, 450); if (o.onChange) o.onChange(doc); }
     function flush() {
       clearTimeout(saveT);
       if (!dirty || !doc || ro) return saveP;
-      dirty = false; status("Saving…", "wait");
+      dirty = false; if (statusState !== "wait") status("Saving…", "wait");
       doc.updated = Date.now(); doc.pen = {color: COLORS[set.color][0], w: WIDTHS[set.w][0]}; doc.dev = F.S.deviceId;
       saveP = DB.put("ink", doc).then(function () {
         if (!dirty) status("Saved ✓ " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}), "ok");

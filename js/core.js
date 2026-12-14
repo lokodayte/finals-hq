@@ -193,7 +193,9 @@ window.FHQ = window.FHQ || {};
       var R = F.Rec, o; try { o = JSON.parse(raw); } catch (e) { return false; }
       var b = R.split(JSON.parse(seen)), r = R.split(o), l = R.split(S), hit = false;
       function conflict(k, kept, other) { if (F.Cloud) F.Cloud.addConflict(k, kept, other); }
-      Object.keys(Object.assign({}, l, r)).forEach(function (k) { if (b[k] !== undefined && R.eq(b[k], r[k])) return; var m = R.merge(k, b[k], l[k], r[k], {pr: false, conflict: conflict, extra: function (kk, v) { R.put(S, kk, v); }}); if (!R.eq(m, l[k])) { R.put(S, k, m); hit = true; } });
+      Object.keys(Object.assign({}, l, r)).forEach(function (k) { if (b[k] !== undefined && R.eq(b[k], r[k])) return;
+        if (F.Cloud && F.Cloud.held && F.Cloud.held(k) && l[k] !== undefined) { if (!R.eq(l[k], r[k])) { conflict(k, l[k], r[k]); hit = true; } return; } // being written here right now: this one stays, the other one is kept beside it
+        var m = R.merge(k, b[k], l[k], r[k], {pr: false, conflict: conflict, extra: function (kk, v) { R.put(S, kk, v); }}); if (!R.eq(m, l[k])) { R.put(S, k, m); hit = true; } });
       seen = raw; if (hit) R.finish(S); return hit;
     },
     save: function () {
@@ -244,7 +246,10 @@ window.FHQ = window.FHQ || {};
       F.store.save();
     }
   };
-  F.store.saveSoon = U.debounce(F.store.save, 400);
+  /* while typing: saved on this device about four times a second, also when you never pause (a debounce would wait for the pause) */
+  var soonT = 0; F.store.saveSoon = function () { if (!soonT) soonT = setTimeout(F.store.flush, 250); };
+  F.store.flush = function () { if (!soonT) return; clearTimeout(soonT); soonT = 0; F.store.save(); };
+  window.addEventListener("pagehide", F.store.flush); document.addEventListener("visibilitychange", function () { if (document.hidden) F.store.flush(); });
 
   /* ---------- UI helpers ---------- */
   var ui = F.ui = {};
@@ -302,6 +307,7 @@ window.FHQ = window.FHQ || {};
     if (!F.views[name]) name = "dashboard";
     F.route = {name: name, q: U.qs(h)};
     var main = document.getElementById("main");
+    main.classList.remove("quiet");
     if (F.cleanup) { try { F.cleanup(); } catch (e) {} F.cleanup = null; }
     document.querySelectorAll(".nav a").forEach(function (a) { a.classList.toggle("on", a.getAttribute("data-r") === name); a.setAttribute("aria-current", a.getAttribute("data-r") === name ? "page" : "false"); });
     var nm = document.querySelector(".nav-more"); if (nm && nm.querySelector("a.on")) nm.open = true;
@@ -310,6 +316,27 @@ window.FHQ = window.FHQ || {};
     catch (e) { console.error(e); main.innerHTML = '<div class="card bad"><h2>Something went wrong</h2><p>' + U.esc(e.message) + '</p><p class="muted">Your data is safe. Try another page or export a backup from Settings.</p></div>'; }
     main.focus({preventScroll: true});
     if (window.innerWidth < 900) document.body.classList.remove("nav-open");
+  };
+
+  /* Draw the open page again with newer data so that nobody notices: same scroll positions, same open sections, same field with the
+     same cursor, no entry animation. Used when data arrives from another device or tab. */
+  F.redraw = function () {
+    var main = document.getElementById("main"), wrap = document.querySelector(".wrap"), FIELDS = "input,textarea,select", a = document.activeElement, pos = [];
+    F.store.flush(); if (!main) return F.render();
+    function path(e) { var p = []; while (e && e !== main) { p.unshift([].indexOf.call(e.parentNode.children, e)); e = e.parentNode; } return p; }
+    function at(p) { return p.reduce(function (e, i) { return e && e.children[i]; }, main); }
+    function list(q) { return [].slice.call(main.querySelectorAll(q)); }
+    var y = wrap ? wrap.scrollTop : 0, wy = window.scrollY || 0; list("*").forEach(function (e) { if (e.scrollTop || e.scrollLeft) pos.push([path(e), e.scrollTop, e.scrollLeft]); });
+    var det = list("details").map(function (d) { return d.open; }), f = null;
+    if (a && a !== main && main.contains(a) && !a.closest(".CodeMirror")) { f = {id: a.id, i: list(FIELDS).indexOf(a), n: list(FIELDS).length, p: path(a)}; try { f.s = a.selectionStart; f.e = a.selectionEnd; } catch (x) {} }
+    var cm = a && a.closest && a.closest(".CodeMirror"), cur = cm && cm.CodeMirror && cm.CodeMirror.getCursor();
+    main.style.minHeight = main.offsetHeight + "px"; F.render(); main.classList.add("quiet");
+    var d2 = list("details"); if (d2.length === det.length) d2.forEach(function (d, i) { d.open = det[i]; });
+    var n = f && (f.id && document.getElementById(f.id) || (f.i >= 0 && f.n === list(FIELDS).length ? list(FIELDS)[f.i] : at(f.p)));
+    if (n && n.focus) { n.focus({preventScroll: true}); if (f.s != null) try { n.setSelectionRange(f.s, f.e); } catch (x) {} }
+    if (cur) { var c2 = main.querySelector(".CodeMirror"); if (c2 && c2.CodeMirror) { c2.CodeMirror.focus(); c2.CodeMirror.setCursor(cur); } }
+    function scroll() { if (wrap) wrap.scrollTop = y; if (window.scrollTo) window.scrollTo(0, wy); pos.forEach(function (p) { var e = at(p[0]); if (e) { e.scrollTop = p[1]; e.scrollLeft = p[2]; } }); }
+    scroll(); requestAnimationFrame(function () { main.style.minHeight = ""; scroll(); });
   };
 
   /* ---------- friendly page heroes ---------- */

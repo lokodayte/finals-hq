@@ -67,7 +67,7 @@
   window.addEventListener("storage", function (e) {
     if (e.key !== "finalsHQ.v1") return;
     if (F.Cloud.busy() || F.route.name === "prog" && /^(code|exam|shell)$/.test(F.route.q.v || "")) { F.pendingSync = true; return; }
-    F.store.refresh(); F.render();
+    F.store.refresh(); F.redraw();
   });
   window.addEventListener("beforeunload", function () { F.store.save(); });
   if (/^#?(access_token|error|error_description)=/.test(location.hash.replace(/^#\/?/, ""))) history.replaceState(null, "", location.pathname + "#/sync"); // link from a confirmation e-mail

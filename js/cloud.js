@@ -36,6 +36,8 @@
   function set(p, err) { st.phase = p; st.error = err || ""; emit(); }
   /* phase: off | signin | setup | saving | synced | offline | failed */
   C.label = function () { return {off: "Saved on this device only", signin: "Sign in again to sync", setup: "Sync is not turned on yet", saving: "Saving changes", synced: "Synced", offline: "Offline — saved locally", failed: "Sync failed — retry available"}[st.phase]; };
+  C.detail = function () { return {off: "", signin: "Your work is safe on this device.", setup: "Turn it on once on this device.", saving: "Your changes are saved on this device and are being sent.", synced: "Everything is in your account.", offline: "Your changes are saved on this device. They are sent when the connection is back.", failed: "Your changes are saved on this device. Finals HQ keeps trying."}[st.phase]; };
+  C.online = online;
   function online() { return !(navigator && navigator.onLine === false); }
   function netErr(e) { return !e || e.status === 0 || /fetch|network|load failed|timed? ?out|connection/i.test(e.message || "") && !(e.status >= 400); }
   function fail(e) { var x = new Error(e && e.message || String(e)); x.status = e && (e.status || +e.statusCode); x.code = e && e.code; x.net = netErr(x); return x; }
@@ -62,12 +64,19 @@
   function lock(fn) { return navigator.locks && navigator.locks.request ? navigator.locks.request("finalsHQ-sync", fn) : fn(); } // one tab at a time
 
   /* ---------------------------------------------------------------- is something being written right now? */
-  C.touched = 0; C.touch = function () { C.touched = Date.now(); if (work() && F.Coach) F.Coach.note(); };
+  var typed = 0, more = false /* new work while a round was running */, merging = false; C.touched = 0; C.away = false; C.touch = function () { C.touched = typed = Date.now(); C.away = false; if (work() && F.Coach) F.Coach.note(); };
   function work() { var r = F.route || {}, q = r.q || {}; return /^(exams|flashcards|practice)$/.test(r.name) || r.name === "stats" && /^(solve|mock|test|work)$/.test(q.tab || "") || r.name === "prog" && /^(code|exam|shell|first|trace|paper|pexam|review)$/.test(q.v || ""); }
   C.busy = function () { return work() && C.touched && Date.now() - C.touched < IDLE; };
   var VOLATILE = /^(wd|gw|now-\w+|wx|gx)(\/|$)/;
   var MINE = {stats: /^(wd\/|wx\/|now-wb)/, prog: /^(gw\/|gx\/|now-g)/, exams: /^now-quiz/}; // what the open page is showing
-  function held(k) { var m = MINE[(F.route || {}).name]; return !!m && m.test(k) && C.busy(); }
+  /* the field with the cursor, if it is on the page */
+  function field() { var a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName || "") && a.closest && a.closest("#main") ? a : null; }
+  function touchScreen() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
+  /* The open work page must not change now: something was written in the last minute, a window is open, or (on a touch screen, where a
+     redraw would close the keyboard) the cursor is in a field. Leaving the app ends this, so the newest version is there when you come back. */
+  function frozen() { return work() && (C.busy() || !!document.querySelector(".modal-bg") || !C.away && touchScreen() && !!field()); }
+  function held(k) { var m = MINE[(F.route || {}).name]; return !!m && m.test(k) && frozen(); }
+  C.held = held;
 
   /* ---------------------------------------------------------------- one round */
   function val(c) { return c == null ? undefined : JSON.parse(c); }
@@ -124,6 +133,7 @@
         var by = {}, ks = []; b.forEach(function (x) { by[x.k] = x; });
         (res.saved || []).forEach(function (s) { base[s.k] = {k: s.k, ver: +s.ver, c: by[s.k].v}; if (meta.dirt) delete meta.dirt[s.k]; ks.push(s.k); });
         (res.conflicts || []).forEach(function (s) { var e = base[s.k] || (base[s.k] = {k: s.k, ver: 0, c: null}); e.r = {ver: +s.ver, c: s.deleted || s.v == null ? null : R.canon(JSON.parse(s.v)), ts: +s.ts || 0}; ks.push(s.k); conflicts++; });
+        if (+res.seq === (meta.cursor || 0) + (res.saved || []).length) meta.cursor = +res.seq; // only our own changes: nothing to fetch again
         return commit(ks).then(next);
       });
     }
@@ -177,10 +187,11 @@
         if (!rv) { take(); return commit([], [id]).then(function () { return send(l); }); }
         if (l && same(inkPrint(l), rv.pr)) { take(); delete dirtyInk[id]; return commit([], [id]); }
         return down(rv.p).then(function (t) {
+          if (inkOpen(id) || dirtyInk[id] !== mark) { st.held++; return; } // drawn on while the other version was loading: merge later, with the new strokes
           var r = JSON.parse(t); if (!r || !Array.isArray(r.pages)) throw new Error("A drawing in the cloud is damaged: " + id); r.id = id;
           var m = l ? C.mergeInk(e.b, l, r) : {doc: r}, w = Promise.resolve(), cid;
           if (m.copy) { cid = id + ":copy-" + R.hash(R.canon(inkPrint(m.copy))); w = F.DB.put("ink", Object.assign(R.clone(m.copy), {id: cid, copiedFrom: id, locked: true}), true).then(function () { conflict("ink/" + id, {ink: id}, {ink: cid}, "Handwriting"); dirtyInk[cid] = Date.now(); F.store.save(); }); }
-          return w.then(function () { return m.doc === l ? null : F.DB.put("ink", m.doc, true).then(function () { if (F.Ink && F.Ink.live && F.Ink.live[id]) shown = true; }); }).then(function () { take(); return commit([], [id]); }).then(function () { if (cid) return F.DB.get("ink", cid).then(function (c) { return sendAs(cid, c); }); }).then(function () { return send(m.doc); });
+          return w.then(function () { return m.doc === l ? null : F.DB.put("ink", m.doc, true).then(function () { if (F.Ink && F.Ink.live && F.Ink.live[id]) redraw(); }); }).then(function () { take(); return commit([], [id]); }).then(function () { if (cid) return F.DB.get("ink", cid).then(function (c) { return sendAs(cid, c); }); }).then(function () { return send(m.doc); });
         }, function (x) { if (x.status === 404 || x.status === 400 && /not.?found/i.test(x.message)) { again = true; return; } throw x; }); // replaced in the meantime: the newer record comes with the next pull
       });
       function send(l) { return sendAs(id, l, mark); }
@@ -204,7 +215,7 @@
   }
 
   /* ---------------------------------------------------------------- the round */
-  function round() {
+  function round(why) {
     var out = {changed: false, shown: false}, loops = 0;
     F.store.refresh(); // work saved by another tab
     return load().then(function () {
@@ -215,9 +226,11 @@
       if (++loops > 8) { again = true; return; }
       return pull().then(function () {
         var m = mergeIn(); out.changed = out.changed || m.changed; out.shown = out.shown || m.shown;
-        if (m.changed) { F.store.save(); if (F.store.saveError) throw new Error("This device could not save: " + F.store.saveError); } // first the data, then "we agree on this version"
+        merging = true; try { if (m.shown) redraw(); /* at once: the open page must never show older work than the data it would save over */ if (m.changed) F.store.save(); } finally { merging = false; }
+        if (m.changed) { if (F.store.saveError) throw new Error("This device could not save: " + F.store.saveError); } // first the data, then "we agree on this version"
         return commit(m.keys);
-      }).then(function () { var items = diff(); st.pending = items.length; emit(); return push(items); }).then(function (c) { if (c) return step(); return syncInk().then(function (i) { out.shown = out.shown || i.shown; if (i.conflicts) return step(); if (diff().length && loops < 4) return step(); }); });
+      }).then(function () { var items = diff(); st.pending = items.length; if (/^(start|focus|visible|online|retry)$/.test(why) && Date.now() - typed < PAUSE) { more = true; return 0; } // only looked for news; sending waits for the pause
+        if (items.length && st.phase === "synced") set("saving"); else emit(); return push(items); }).then(function (c) { if (c) return step(); return syncInk().then(function (i) { out.shown = out.shown || i.shown; if (i.conflicts) return step(); var left = diff().length; if (left && Date.now() - typed < PAUSE) { more = true; return; } if (left && loops < 4) return step(); }); });
     }
   }
   function rebase() {
@@ -231,33 +244,38 @@
     clearTimeout(timer); clearTimeout(retryT); timer = 0; firstAt = 0;
     if (!online()) { return offlineScan(); }
     if (!st.user) return session().then(function (u) { if (u) { live(); return C.sync(why); } return false; });
-    again = false; set("saving");
-    running = lock(round).then(function (o) {
-      running = null; if (!st.on) return false; fails = 0; meta.last = st.last = Date.now(); st.pending = 0; lastPull = Date.now(); set("synced"); commit().catch(function () {});
-      if (o && (o.changed || o.shown)) show(o.shown); if (again) later(400); else if (st.held) later(IDLE / 4); return true;
+    again = more = false; if (why === "button" || !/^(synced|offline|failed)$/.test(st.phase)) set("saving"); // looking for news from other devices is silent
+    running = lock(function () { return round(why); }).then(function (o) {
+      running = null; if (!st.on) return false; fails = 0; meta.last = st.last = Date.now(); st.pending = 0; lastPull = Date.now(); set(more ? "saving" : "synced"); commit().catch(function () {});
+      if (o && (o.changed || o.shown)) show(o.shown); if (again || more) later(400); else if (st.held) later(IDLE / 4); return true;
     }, function (e) {
       running = null; e = e.net === undefined ? fail(e) : e; var auth = e.status === 401 || /JWT|not signed in/i.test(e.message);
       if (auth) { return cl().auth.refreshSession().then(function (r) { if (r && r.data && r.data.session) { if (++fails < 3) later(1000); else bad(e); } else if (r && r.error && netErr(r.error)) off(); else { st.user = null; set("signin"); } return false; }, function () { off(); return false; }); }
       if (e.net) off(); else bad(e); return false;
     });
-    function off() { fails++; try { st.pending = diff().length; } catch (x) {} set("offline"); retry(); } function bad(e) { fails++; set("failed", nice(e)); retry(); }
+    function off() { fails++; try { st.pending = diff().length; } catch (x) {} if (online() && fails >= 3) set("failed", "The sync server can't be reached."); else set("offline"); retry(); } function bad(e) { fails++; set("failed", nice(e)); retry(); }
     return running;
   };
   function nice(e) { if (/fhq_push|fhq_pull|schema cache|does not exist/i.test(e.message)) return "The database is not set up yet: run supabase/setup.sql in your Supabase project."; if (/bucket/i.test(e.message)) return "The private storage “fhq” is missing: run supabase/setup.sql again."; return e.message; }
   C.niceError = nice;
   function retry() { clearTimeout(retryT); retryT = setTimeout(function () { C.sync("retry"); }, Math.min(300000, 5000 * Math.pow(3, Math.min(fails - 1, 4)))); }
   function offlineScan() { return load().then(function () { if (!meta.on) return false; st.pending = diff().length; return commit().then(function () { set("offline"); return false; }); }).catch(function () { set("offline"); return false; }); }
-  function later(ms) { clearTimeout(timer); timer = setTimeout(function () { C.sync("auto"); }, ms); }
+  /* a cloud save waits until you have not typed or drawn for PAUSE; only when you never pause, after CAP */
+  var PAUSE = 1500, CAP = 60000;
+  function later(ms) { clearTimeout(timer); timer = setTimeout(function () { var n = Date.now(), w = typed + PAUSE - n; if (w > 0 && !(firstAt && n - firstAt > CAP)) return later(w); C.sync("auto"); }, ms); }
   /* called after every local save */
-  C.changed = function () { if (!st.on || !st.user && online()) return; if (running) { again = true; return; } var n = Date.now(); if (!firstAt) firstAt = n; if (st.phase === "synced") set("saving"); later(Math.max(50, Math.min(2000, firstAt + 8000 - n))); };
+  C.changed = function () { if (!st.on || !st.user && online()) return; if (merging) return; var n = Date.now(); if (!firstAt) firstAt = n; if (running) { more = true; return; } if (st.phase === "synced") set("saving"); later(Math.max(50, Math.min(PAUSE, firstAt + CAP - n))); };
   /* redraw the page with the new data, but never under the user's hands */
   var showT = 0;
   function show(shown) {
-    clearTimeout(showT); if (work() && C.touched && !shown) return; // the open question itself did not change
-    var a = document.activeElement, typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName || ""), busy = C.busy() || document.querySelector(".modal-bg") || typing && Date.now() - C.touched < IDLE || Date.now() - C.touched < 3000;
+    clearTimeout(showT); if (work() && (C.touched || document.querySelector("#main .ink, #main .CodeMirror, #main input[data-k], #main textarea"))) return; // what belongs to the open question was already shown by redraw()
+    var busy = document.querySelector(".modal-bg") || Date.now() - typed < 3000 || !work() && (field() || unsaved());
     if (busy) { showT = setTimeout(function () { show(shown); }, 5000); return; }
-    var w = document.querySelector(".wrap"), y = w ? w.scrollTop : 0, wy = window.scrollY || 0; F.render(); C.touched = 0; if (w) w.scrollTop = y; if (window.scrollTo) window.scrollTo(0, wy);
+    redraw();
   }
+  function redraw() { (F.redraw || F.render)(); C.touched = 0; }
+  /* a form that was filled in but not saved yet: it is left alone until you open another page */
+  function unsaved() { return [].some.call(document.querySelectorAll("#main input:not([type=search]), #main textarea"), function (e) { return /^(checkbox|radio)$/.test(e.type) ? e.checked !== e.defaultChecked : e.value !== e.defaultValue; }); }
 
   /* ---------------------------------------------------------------- live updates */
   function live() {
@@ -334,10 +352,12 @@
   C.boot = function () {
     ["input", "keydown", "pointerdown"].forEach(function (t) { document.addEventListener(t, function (e) { if (e.target && e.target.closest && e.target.closest("#main, .modal-bg, .ink")) C.touch(); }, true); });
     window.addEventListener("online", function () { fails = 0; C.sync("online"); }); window.addEventListener("offline", function () { if (st.on) offlineScan(); });
+    function left() { C.away = true; C.touched = 0; if (st.on && st.held) later(100); }
+    window.addEventListener("blur", left); document.addEventListener("visibilitychange", function () { if (document.hidden) left(); });
     document.addEventListener("visibilitychange", function () { if (!st.on) return; if (document.hidden) { F.store.save(); C.sync("hidden"); } else if (Date.now() - lastPull > 3000) C.sync("visible"); });
     window.addEventListener("focus", function () { if (st.on && Date.now() - lastPull > 10000) C.sync("focus"); });
     window.addEventListener("hashchange", function () { C.touched = 0; if (st.held) later(100); });
-    setInterval(function () { if (st.on && !document.hidden && Date.now() - lastPull > 45000 && st.phase !== "failed" && st.phase !== "offline") C.sync("poll"); }, 15000);
+    setInterval(function () { if (st.on && !document.hidden && Date.now() - lastPull > 45000 && st.phase !== "failed" && st.phase !== "offline") later(50); }, 15000);
     return C.start();
   };
   C._test = function () { return {base: base, ink: ink, meta: meta, dirtyInk: dirtyInk}; };
