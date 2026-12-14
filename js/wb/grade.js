@@ -1,94 +1,66 @@
 /* F.WBG — grading for the Statistics handwritten workbook.
    Only short final results are typed; the full work is handwritten and self-assessed with a rubric.
-   - num: accepts 0.58 · .58 · 58% · 29/50 · −0.75 (unicode minus) · 1,000. Correct if within the field's
-     tolerance (which already covers printed-table vs exact values). Correct value with too few decimals →
-     "partly correct: round to N decimals". A wrong value gets a specific explanation ONLY when it matches a
-     known mistake computed for that question (n instead of n − 1, wrong tail, p̂ instead of p₀, …);
-     otherwise we say honestly that the cause can't be identified.
+   - num: read and compared by F.GR (js/grading.js). Correct if within the field's tolerance (which already covers
+     printed-table vs exact values) or if it is the key correctly rounded with at most one decimal fewer than asked
+     (then a rounding note is shown, without losing the point). A wrong value gets a specific explanation ONLY when
+     it matches a known mistake computed for that question (n instead of n − 1, wrong tail, p̂ instead of p₀, …);
+     otherwise we say honestly that the cause can't be identified. Unreadable input → "needs AI review", never wrong.
    - choice / hyp (structured hypotheses) are graded automatically.
    - written answers are never auto-graded: they are self-assessed against the rubric. */
 (function () {
   var F = FHQ;
   var G = F.WBG = {};
 
-  G.parseNum = function (raw) {
-    if (raw == null) return null;
-    var s = String(raw).trim().replace(/[−–—]/g, "-").replace(/\s+/g, "").replace(/^[≈~=]+/, "").replace(/(minutes|hours|ounces|seconds|inches|grams|dollars|mm|cm|kg|ml|°f)$/i, "");
-    if (!s) return null;
-    var pct = false;
-    if (/%$/.test(s)) { pct = true; s = s.slice(0, -1); }
-    if (/^\$/.test(s)) s = s.slice(1);
-    var fr = s.match(/^(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/);
-    if (fr) { var d = +fr[2]; if (!d) return null; var v = +fr[1] / d; return {v: pct ? v / 100 : v, dec: 99, frac: true}; }
-    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, "");
-    else if (/^-?\d+,\d+$/.test(s)) s = s.replace(",", "."); // decimal comma
-    if (!/^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(s)) return null;
-    var dec = (s.split(/e/i)[0].split(".")[1] || "").length;
-    var val = +s; if (!isFinite(val)) return null;
-    if (pct) { val = val / 100; dec += 2; }
-    return {v: val, dec: dec, pct: pct};
+  var GR = F.GR, near = function (a, b, t) { return Math.abs(a - b) <= t + 1e-12; }, fmtN = function (v) { return String(Math.round(v * 1e6) / 1e6); };
+  /* number typed by the student → {v, …} or null when it is empty / unreadable / a range */
+  G.parseNum = function (raw) { var p = GR.read(raw); return p && p.v !== undefined ? p : null; };
+  /* interval bounds know each other: needed to read “(0.519, 0.641)” typed in one box and to judge rounding slips */
+  G.prep = function (p) {
+    if (p._prep) return p;
+    var lo = p.fields.filter(function (f) { return f.k === "lo" && f.type === "num"; })[0], hi = p.fields.filter(function (f) { return f.k === "hi" && f.type === "num"; })[0];
+    if (lo && hi) { lo.bound = "lo"; hi.bound = "hi"; lo.half = hi.half = (hi.ans - lo.ans) / 2; }
+    Object.defineProperty(p, "_prep", {value: true, enumerable: false}); return p;
   };
-  function near(a, b, t) { return Math.abs(a - b) <= t + 1e-12; }
-  function fmtN(v) { return String(Math.round(v * 1e6) / 1e6); }
-
-  /* → {st: ok | part | no | blank | skip, msg, why, matters, check, tag} */
-  G.num = function (f, raw) {
-    var p = G.parseNum(raw);
-    if (raw == null || String(raw).trim() === "") return {st: f.optional ? "skip" : "blank", msg: f.optional ? "" : "No answer."};
-    if (!p) return {st: "no", msg: "“" + raw + "” is not a number I can read. Type something like 0.2266, .58, 58% or 29/50."};
-    var v = p.v;
-    if (f.prob && (v < 0 || v > 1)) return {st: "no", msg: "A probability must be between 0 and 1.", why: "Every probability satisfies 0 ≤ P ≤ 1.", check: "If you got " + fmtN(v) + ", re-check the rule or the table lookup.", tag: "valid-prob"};
-    var dpNeed = f.dp || 0, tooFew = dpNeed && !p.frac && p.dec < dpNeed && Math.abs(Math.round(f.ans * Math.pow(10, p.dec)) / Math.pow(10, p.dec) - f.ans) > 1e-9;
-    if (near(v, f.ans, f.tol)) {
-      if (tooFew) return {st: "part", msg: "Correct value — but round to " + dpNeed + " decimal places, as the instructions say.", tag: "rounding"};
-      return {st: "ok", msg: "Correct" + (f.accepted ? " (accepted: " + f.accepted + ")" : "") + "."};
-    }
-    var alts = f.alts || [];
-    for (var i = 0; i < alts.length; i++) if (near(v, alts[i].v, alts[i].tol || 0)) return {st: "ok", msg: alts[i].note || "Correct (accepted alternative)."};
-    var w = (f.wrong || []);
-    for (var j = 0; j < w.length; j++) if (near(v, w[j].v, w[j].tol != null ? w[j].tol : Math.max(f.tol, 0.0006))) return {st: "no", msg: w[j].why, why: w[j].why, matters: w[j].matters, check: w[j].check, tag: w[j].tag};
-    // the right answer rounded to fewer decimals than required (e.g. 0.23 for 0.2266): partly correct
-    if (tooFew && p.dec >= Math.max(1, dpNeed - 2)) {
-      var m = Math.pow(10, p.dec), lo = Math.round((f.ans - f.tol) * m) / m, hi = Math.round((f.ans + f.tol) * m) / m;
-      if (v >= lo - 1e-9 && v <= hi + 1e-9) return {st: "part", msg: "Your value is the right answer rounded too much. Give " + dpNeed + " decimal places.", tag: "rounding"};
-    }
-    if (f.ans !== 0 && near(Math.abs(v), Math.abs(f.ans), f.tol) && v * f.ans < 0) return {st: "no", msg: "The size is right but the sign is wrong.", check: "Keep the sign of (observed − hypothesized).", tag: "sign"};
-    return {st: "no", msg: "Not correct. I can't tell exactly which step went wrong — compare your work with the verified steps below.", unknown: true};
-  };
+  /* → {st: ok | part | no | review | blank | skip, score, msg, why, matters, check, tag} */
+  G.num = function (f, raw) { return GR.num(f, raw); };
 
   G.choice = function (f, val) {
-    if (val == null || val === "") return {st: "blank", msg: "No answer chosen."};
+    if (val == null || val === "") return {st: "blank", score: 0, msg: "No answer chosen."};
     var ok = Array.isArray(f.ans) ? f.ans.indexOf(val) >= 0 : f.ans === val;
-    if (ok) return {st: "ok", msg: "Correct."};
-    if (f.partial && f.partial[val]) return {st: "part", msg: f.partial[val]};
+    if (ok) return {st: "ok", score: 1, msg: "Correct" + (f.note && f.note[val] ? " — " + f.note[val] : ".")};
+    if (f.partial && f.partial[val]) return {st: "part", score: 0.5, msg: f.partial[val]};
     var fb = f.fb && f.fb[val];
-    if (fb) return {st: "no", msg: fb.why, why: fb.why, matters: fb.matters, check: fb.check, tag: fb.tag};
-    return {st: "no", msg: "Not correct."};
+    if (fb) return {st: "no", score: 0, msg: fb.why, why: fb.why, matters: fb.matters, check: fb.check, tag: fb.tag};
+    var opt = function (v) { var o = (f.opts || []).filter(function (x) { return x[0] === v; })[0]; return o ? o[1] : v; };
+    return {st: "no", score: 0, msg: "Not correct: you chose “" + opt(val) + "”; the key is “" + opt(Array.isArray(f.ans) ? f.ans[0] : f.ans) + "”."};
   };
 
   var PNAME = {p: "p", mu: "μ", phat: "p̂", xbar: "x̄"};
   G.PARAMS = [["p", "p"], ["mu", "μ"], ["phat", "p̂"], ["xbar", "x̄"]];
   G.OPS = [[">", ">"], ["<", "<"], ["!=", "≠"], ["=", "="]];
   var DIR = {">": "“increased / more / higher / greater than” → Hₐ uses >", "<": "“decreased / less / lower / underfilled” → Hₐ uses <", "!=": "“changed / different / differs” → Hₐ uses ≠"};
-  /* val = {p0, v0, pa, op, va} */
+  /* val = {p0, v0, pa, op, va}. H₀ and Hₐ are judged separately (half each). */
   G.hyp = function (f, val) {
     val = val || {};
-    if (!val.p0 && !val.v0 && !val.pa && !val.op && !val.va) return {st: "blank", msg: "No hypotheses entered."};
-    var probs = [], tag = null;
-    var param = f.param, sym = PNAME[param];
-    [["p0", "H₀"], ["pa", "Hₐ"]].forEach(function (x) {
+    if (!val.p0 && !val.v0 && !val.pa && !val.op && !val.va) return {st: "blank", score: 0, msg: "No hypotheses entered."};
+    var bad = {h0: [], ha: []}, review = [], tag = null, param = f.param, sym = PNAME[param], h = f.h0;
+    [["p0", "H₀", "h0"], ["pa", "Hₐ", "ha"]].forEach(function (x) {
       var p = val[x[0]];
-      if (!p) probs.push(x[1] + ": choose the parameter.");
-      else if (p === "phat" || p === "xbar") { probs.push(x[1] + " uses " + PNAME[p] + ", a sample statistic. Hypotheses are about the population parameter (" + sym + "), never p̂ or x̄."); tag = "hyp-param"; }
-      else if (p !== param) { probs.push(x[1] + ": this question is about a " + (param === "p" ? "proportion (p)" : "mean (μ)") + "."); tag = tag || "hyp-param"; }
+      if (!p) bad[x[2]].push(x[1] + ": no parameter chosen.");
+      else if (p === "phat" || p === "xbar") { bad[x[2]].push(x[1] + " uses " + PNAME[p] + ", a sample statistic. Hypotheses are about the population parameter (" + sym + "), never p̂ or x̄."); tag = "hyp-param"; }
+      else if (p !== param) { bad[x[2]].push(x[1] + ": this question is about a " + (param === "p" ? "proportion (p)" : "mean (μ)") + "."); tag = tag || "hyp-param"; }
     });
-    var v0 = G.parseNum(val.v0), va = G.parseNum(val.va), h = f.h0;
-    function sameV(pv) { return pv && near(pv.v, h, Math.abs(h) * 1e-6 + 1e-9); }
-    if (!sameV(v0)) probs.push("H₀ must use the claimed / historical value " + sym + "₀ = " + fmtN(h) + " — not the sample result.");
-    if (!sameV(va)) probs.push("Hₐ compares " + sym + " with the same value as H₀ (" + fmtN(h) + ").");
-    if (val.op !== f.ha) { probs.push(val.op === "=" ? "Hₐ never uses “=”: it states what you suspect (<, > or ≠)." : "Wrong direction for Hₐ: " + DIR[f.ha] + "."); tag = tag || (val.op === "=" ? "hyp-op" : "hyp-dir"); }
-    if (!probs.length) return {st: "ok", msg: "Correct: H₀: " + sym + " = " + fmtN(h) + "  vs  Hₐ: " + sym + " " + (f.ha === "!=" ? "≠" : f.ha) + " " + fmtN(h) + "."};
-    return {st: "no", msg: probs.join(" "), why: probs[0], check: "H₀: " + sym + " = value from the claim. Hₐ: " + sym + " <, > or ≠ that value, matching the question's wording.", tag: tag || "hyp"};
+    [["v0", "h0", "H₀ must use the claimed / historical value " + sym + "₀ = " + fmtN(h) + " — not the sample result."], ["va", "ha", "Hₐ compares " + sym + " with the same value as H₀ (" + fmtN(h) + ")."]].forEach(function (x) {
+      var raw = val[x[0]], r = GR.read(raw);
+      if (r && r.v === undefined) { review.push("“" + raw + "” in " + (x[1] === "h0" ? "H₀" : "Hₐ") + " is not readable as one number."); return; }
+      var t = Math.abs(h) * 1e-6 + 1e-9;
+      if (!r || !(near(r.v, h, t) || (r.alt !== undefined && near(r.alt, h, t)))) bad[x[1]].push(r && param === "p" && near(r.v / 100, h, t) ? (x[1] === "h0" ? "H₀" : "Hₐ") + ": write " + fmtN(h) + " or " + fmtN(h * 100) + "%, not " + fmtN(h * 100) + "." : x[2]);
+    });
+    if (val.op !== f.ha) { bad.ha.push(!val.op ? "Hₐ: no sign (<, > or ≠) chosen." : val.op === "=" ? "Hₐ never uses “=”: it states what you suspect (<, > or ≠)." : "Wrong direction for Hₐ: " + DIR[f.ha] + "."); tag = tag || (val.op === "=" ? "hyp-op" : "hyp-dir"); }
+    var probs = bad.h0.concat(bad.ha), score = (bad.h0.length ? 0 : 0.5) + (bad.ha.length ? 0 : 0.5), full = "H₀: " + sym + " = " + fmtN(h) + "  vs  Hₐ: " + sym + " " + (f.ha === "!=" ? "≠" : f.ha) + " " + fmtN(h) + ".";
+    if (review.length && !probs.length) return {st: "review", score: null, msg: review.join(" ") + " Needs AI review."};
+    if (!probs.length) return {st: "ok", score: 1, msg: "Correct: " + full};
+    return {st: score ? "part" : "no", score: score, msg: (score ? (bad.h0.length ? "Hₐ is correct, H₀ is not. " : "H₀ is correct, Hₐ is not. ") : "") + probs.join(" ") + " Key: " + full, why: score ? undefined : probs.join(" "), check: "H₀: " + sym + " = value from the claim. Hₐ: " + sym + " <, > or ≠ that value, matching the question's wording.", tag: tag || "hyp"};
   };
 
   /* grade one field */
@@ -98,20 +70,37 @@
     if (f.type === "hyp") return G.hyp(f, val);
     return {st: "self", msg: ""};
   };
-  /* auto part score: ok 1, part 0.5, else 0; optional/learn-only fields that are blank don't count */
+  /* Auto part score = average of its auto-graded fields (each judged on its own: 1, 0.5 or 0).
+     Optional/learn-only fields that are blank don't count. Fields that could not be read are counted in `rev`
+     and left out of the average: they are pending, not wrong. */
   G.part = function (p, vals, learn) {
-    var res = {}, auto = [], tags = [];
+    G.prep(p);
+    var res = {}, auto = [], tags = [], rev = 0, blank = 0, nAuto = 0, lo = p.fields.filter(function (f) { return f.bound === "lo"; })[0], hi = p.fields.filter(function (f) { return f.bound === "hi"; })[0];
+    p.fields.forEach(function (f) { if (f.learnOnly && !learn) return; res[f.k] = G.field(f, vals ? vals[f.k] : null); });
+    if (lo && hi && res.lo && res.hi && res.lo.st !== "ok" && res.hi.st !== "ok") {
+      var a = G.parseNum(vals && vals.lo), b = G.parseNum(vals && vals.hi);
+      if (a && b && near(a.v, hi.ans, hi.tol) && near(b.v, lo.ans, lo.tol)) ["lo", "hi"].forEach(function (k) { res[k] = {st: "part", score: 0.5, msg: "Right number, wrong box: the lower bound is the smaller value (" + GR.fmt(lo.ans) + "), the upper bound the larger one (" + GR.fmt(hi.ans) + ").", tag: "bounds"}; });
+    }
     p.fields.forEach(function (f) {
-      if (f.learnOnly && !learn) return;
-      var r = G.field(f, vals ? vals[f.k] : null); res[f.k] = r;
-      if (f.type === "written" || r.st === "skip") return;
-      auto.push(r.st === "ok" ? 1 : r.st === "part" ? 0.5 : 0);
+      var r = res[f.k]; if (!r || f.type === "written" || r.st === "skip") return;
+      // optional working (sum of squares, standard error, z-score) helps to find mistakes but never changes the score
+      if (f.learnOnly) { if (r.tag && r.st === "no") tags.push(r.tag); return; }
+      nAuto++;
+      if (r.st === "review") { rev++; return; }
+      if (r.st === "blank") blank++;
+      auto.push(r.score);
       if (r.tag && r.st !== "ok") tags.push(r.tag);
     });
-    var score = auto.length ? auto.reduce(function (a, b) { return a + b; }, 0) / auto.length : null;
-    var st = score == null ? "self" : score === 1 ? "ok" : score > 0 ? "part" : "no";
-    return {fields: res, auto: score, st: st, tags: tags, hasWritten: p.fields.some(function (f) { return f.type === "written"; }), rubric: (p.rubric || []).length};
+    var score = auto.length ? auto.reduce(function (x, y) { return x + y; }, 0) / auto.length : null;
+    var st = rev ? "review" : score == null ? "self" : score > 0.9999 ? "ok" : blank === nAuto ? "blank" : score > 0 ? "part" : "no";
+    if (st === "ok") score = 1;
+    return {fields: res, auto: score, st: st, rev: rev, nAuto: nAuto, blank: blank, tags: tags, hasWritten: p.fields.some(function (f) { return f.type === "written"; }), rubric: (p.rubric || []).length};
   };
-  /* a part is mastered when every auto-graded field is right AND every rubric line was self-checked */
-  G.partMastered = function (pr) { return pr && (pr.auto == null || pr.auto === 1) && (!pr.rubN || (pr.rub && pr.rub.filter(Boolean).length === pr.rubN)); };
+  /* a part is mastered when every auto-graded field is right AND every rubric line was self-checked
+     (or when an imported AI review confirmed the whole part) */
+  G.partMastered = function (pr) {
+    if (!pr) return false;
+    if (pr.ai) return pr.ai.full === true;
+    return !pr.rev && (pr.auto == null || pr.auto === 1) && (!pr.rubN || !!(pr.rub && pr.rub.filter(Boolean).length === pr.rubN));
+  };
 })();

@@ -1,6 +1,6 @@
 (function () {
   var F = FHQ, U = F.u, E = F.E, sm = F.sm;
-  var TABS = [["home", "Workbook"], ["test", "Practice test"], ["work", "Practice"], ["mock", "Mock finals"], ["guide", "Study guide"], ["ready", "Readiness"], ["notebook", "Notebook"], ["start", "Quick quizzes"], ["formulas", "Formulas"], ["viz", "Visualizer"], ["tables", "Tables"], ["calc", "Calculators"], ["overview", "Exam details"]];
+  var TABS = [["home", "Workbook"], ["test", "Practice test"], ["work", "Practice"], ["mock", "Mock finals"], ["guide", "Study guide"], ["results", "Results"], ["ready", "Readiness"], ["notebook", "Notebook"], ["start", "Quick quizzes"], ["formulas", "Formulas"], ["viz", "Visualizer"], ["tables", "Tables"], ["calc", "Calculators"], ["overview", "Exam details"]];
   /* workbook pages that are not tabs of their own, and which tab they highlight */
   var SUB = {solve: "work", sessdone: "work", review: "notebook", mreview: "mock", print: "mock"};
   F.views.stats = function (el, q) {

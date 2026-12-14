@@ -51,12 +51,12 @@
     function needsSelf() { return q.parts.some(function (p, i) { return (p.type === "written" || (p.type === "code" && !(resp[i] && resp[i].tests === true))) && !(resp[i] && resp[i].checks && resp[i].selfSaved); }); }
     function fb(p, i) {
       if (!checked || p.type === "written" || p.type === "code") return "";
-      var g = E.gradePart(p, resp[i]);
-      var ok = g.score === 1;
-      var t = ok ? "✓ Correct" : (g.blank ? "Not answered. " : "✗ Not quite. ") + "Correct answer: " + (p.type === "output" || p.type === "order" ? "" : "<strong>" + U.esc(E.correctText(p)) + "</strong>");
+      var g = E.gradePart(p, resp[i], q), ok = g.score === 1, rv = !!g.review, half = g.score > 0 && g.score < 1;
+      var key = p.type === "output" || p.type === "order" ? "" : " Key: <strong>" + U.esc(E.correctText(p)) + "</strong>";
+      var t = ok ? "✓ " + (p.type === "num" && g.msg ? U.esc(g.msg) : "Correct") : rv ? "🔎 <strong>Needs AI review.</strong> " + U.esc(g.msg) + key : half ? "◐ <strong>Partly correct.</strong> " + U.esc(g.msg) + key : (g.blank ? "Not answered." : "✗ " + (p.type === "num" ? U.esc(g.msg) : "Not quite.")) + key;
       if (!ok && (p.type === "output" || p.type === "order")) t += '<pre class="code">' + U.esc(E.correctText(p)) + "</pre>";
       if (p.type === "tf" && p.why) t += '<div class="small" style="margin-top:.25rem">' + md(p.why) + "</div>";
-      return '<div class="fb ' + (ok ? "ok" : "no") + '">' + t + "</div>";
+      return '<div class="fb ' + (ok ? "ok" : rv ? "rev" : half ? "half" : "no") + '">' + t + "</div>";
     }
     function partHtml(p, i) {
       var r = resp[i], dis = checked ? " disabled" : "", h = p.prompt ? '<div class="p-prompt">' + md(p.prompt) + "</div>" : "";
@@ -118,7 +118,7 @@
     var recorded = !!opts.recorded;
     function recordNow() {
       if (recorded || mode !== "learn") return;
-      var g = E.gradeQ(q, resp); if (g.score == null || g.pending && needsSelf()) return;
+      var g = E.gradeQ(q, resp); if (g.score == null || g.review || g.pending && needsSelf()) return; // unreadable answers are not recorded as wrong
       E.record(q, resp, opts.recMode || "learn"); recorded = true; if (opts.onRecord) opts.onRecord(g);
     }
     function check() { checked = true; render(); if (!needsSelf()) recordNow(); if (opts.onCheck) opts.onCheck(); }

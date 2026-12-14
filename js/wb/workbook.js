@@ -25,6 +25,7 @@
   Object.keys(BY).forEach(function (id) {
     var q = BY[id];
     q.parts.forEach(function (p) {
+      G.prep(p);
       if ((p.rubric || []).length) return;
       if (!p.fields.some(function (f) { return f.type === "num" && !f.optional && !f.learnOnly; })) return;
       p.rubric = [WORK[q.topic] || "My handwriting shows the method with the numbers substituted (not only the result).", "My final answer is labelled and rounded as the instructions say."];
@@ -35,8 +36,14 @@
     ["ci-prop", "CI for a proportion"], ["ci-mean", "CI for a mean"], ["ci-interp", "Interpreting intervals"], ["ht-prop", "Test for a proportion"], ["ht-mean", "Test for a mean"], ["ht-decision", "p-values & decisions"]];
   var TNAME = {}; WB.TOPICS.forEach(function (t) { TNAME[t[0]] = t[1]; });
   WB.topicName = function (t) { return TNAME[t] || t; };
+  WB.topicKnown = function (t) { return Object.prototype.hasOwnProperty.call(TNAME, t); };
+  WB.examQs = function (id) { if (id === "official") return OFF.qs; var e = BANK.exams.filter(function (x) { return x.id === id; })[0]; return e ? e.qs.map(WB.byId) : []; };
+  WB.examTitle = function (id) { return id === "official" ? "Professor's practice test (as an exam)" : (BANK.exams.filter(function (x) { return x.id === id; })[0] || {}).title || id; };
+  /* parts of an attempt as judged NOW: re-graded from the stored answers (grading fixes reach old attempts) and, when
+     there is one, with the imported AI review. The stored automatic result itself is never changed. */
+  WB.live = function (a) { return F.AS ? F.AS.liveParts(a) : a.parts || {}; };
   WB.TAGS = {"n-vs-n1": "dividing by n instead of n − 1", tail: "wrong tail (left vs right)", between: "area between two values", addition: "addition rule (overlap)", "p0-vs-phat": "p̂ instead of p₀ in a test",
-    "z-vs-t": "z instead of t", "two-tail": "one- vs two-tailed p-value", alpha: "comparing with the wrong α", accept: "“accept H₀”", "sqrt-n": "dividing by n instead of √n", rounding: "rounding",
+    "z-vs-t": "z instead of t", "two-tail": "one- vs two-tailed p-value", alpha: "comparing with the wrong α", accept: "“accept H₀”", "sqrt-n": "dividing by n instead of √n", rounding: "rounding", bounds: "lower / upper bound swapped",
     "hyp-param": "hypotheses about p̂ / x̄", "hyp-dir": "direction of Hₐ", "hyp-op": "“=” in Hₐ", hyp: "hypotheses", sign: "sign of the statistic", "valid-prob": "probability outside 0–1",
     conditions: "stating conditions", conclusion: "conclusion in context", interp: "interpreting an interval", method: "choosing the method"};
 
@@ -64,8 +71,8 @@
     var list = WB.attemptsFor(qid).filter(function (a) { return a.parts && a.parts[pid]; });
     if (!list.length) return {tried: false};
     var last = list[list.length - 1], lastIndep = list.filter(function (a) { return a.indep; }).slice(-1)[0];
-    var pr = lastIndep && lastIndep.parts[pid];
-    return {tried: true, last: last.parts[pid], mastered: !!(pr && G.partMastered(pr)), pendingSelf: !!(pr && pr.rubN && !pr.rub), lastTs: last.ts};
+    var pr = lastIndep && WB.live(lastIndep)[pid], lp = WB.live(last)[pid] || last.parts[pid];
+    return {tried: true, last: lp, status: lp.status || "review", mastered: !!(pr && G.partMastered(pr)), pendingSelf: !!(pr && !pr.ai && pr.rubN && !pr.rub), lastTs: last.ts};
   };
   WB.qState = function (q) {
     var ps = q.parts.map(function (p) { return WB.partState(p.id, q.id); });
@@ -82,14 +89,15 @@
     var w = {}, since = now() - 21 * 864e5;
     st().att.forEach(function (a) {
       if (a.ts < since) return;
+      var lv = WB.live(a);
       Object.keys(a.parts || {}).forEach(function (pid) {
-        var pr = a.parts[pid], q = BY[a.qid]; if (!q) return;
+        var pr = lv[pid] || a.parts[pid], q = BY[a.qid]; if (!q) return;
         var p = q.parts.filter(function (x) { return x.id === pid; })[0]; if (!p) return;
-        var bad = pr.auto != null && pr.auto < 1, selfBad = pr.rub && pr.rub.filter(Boolean).length < pr.rubN;
+        var bad = pr.ai ? !pr.ai.full : pr.auto != null && pr.auto < 1, selfBad = !pr.ai && pr.rub && pr.rub.filter(Boolean).length < pr.rubN;
         (pr.tags || []).forEach(function (t) { w[t] = (w[t] || 0) + 1; });
         if (bad || selfBad) (p.skills || []).forEach(function (s) { w["skill:" + s] = (w["skill:" + s] || 0) + 1; });
         if (selfBad) { var tg = /conclusion|decision/.test((p.skills || []).join()) ? "conclusion" : /conditions/.test((p.skills || []).join()) ? "conditions" : /interp/.test((p.skills || []).join()) ? "interp" : null; if (tg) w[tg] = (w[tg] || 0) + 1; }
-        if (pr.methodWrong) w.method = (w.method || 0) + 1;
+        if (pr.methodWrong && !(pr.ai && pr.ai.full)) w.method = (w.method || 0) + 1;
       });
     });
     return w;
@@ -142,7 +150,7 @@
       vals: JSON.parse(JSON.stringify(vals || {})), parts: {}, ink: o.ink || null, exam: o.exam || null, sess: o.sess || null, dur: o.dur || null};
     q.parts.forEach(function (p) {
       var g = graded[p.id];
-      a.parts[p.id] = {auto: g.auto, st: g.st, tags: g.tags, rubN: (p.rubric || []).length, rub: null, methodWrong: g.fields.method && g.fields.method.st !== "ok" ? true : undefined};
+      a.parts[p.id] = {auto: g.auto, st: g.st, rev: g.rev || undefined, tags: g.tags, rubN: (p.rubric || []).length, rub: null, methodWrong: g.fields.method && g.fields.method.st !== "ok" ? true : undefined};
     });
     w.att.push(a); save(); return a;
   };
@@ -156,14 +164,14 @@
   WB.readiness = function () {
     var w = st(), att = w.att, nf = 0, nfok = 0, hyp = 0, hypok = 0, dec = 0, decok = 0, meth = 0, methok = 0, cond = 0, condok = 0, interp = 0, interpok = 0, conc = 0, concok = 0, ind = 0, indok = 0, adv = 0, advok = 0;
     att.slice(-200).forEach(function (a) {
-      var q = BY[a.qid]; if (!q) return;
+      var q = BY[a.qid], lv = WB.live(a); if (!q) return;
       q.parts.forEach(function (p) {
-        var pr = a.parts[p.id]; if (!pr) return;
+        var pr = lv[p.id]; if (!pr) return;
         var vals = (a.vals || {})[p.id] || {};
         p.fields.forEach(function (f) {
           if (f.learnOnly || f.type === "written") return;
-          var r = G.field(f, vals[f.k]); if (r.st === "skip" || r.st === "blank") return;
-          var ok = r.st === "ok";
+          var r = G.field(f, vals[f.k]); if (r.st === "skip" || r.st === "blank" || r.st === "review") return;
+          var ok = r.st === "ok" || !!(pr.ai && pr.ai.full);
           if (f.type === "num") { nf++; if (ok) nfok++; }
           if (f.type === "hyp") { hyp++; if (ok) hypok++; }
           if (f.k === "dec") { dec++; if (ok) decok++; }
@@ -171,8 +179,8 @@
           if (f.k === "met" || f.k === "s" || f.k === "f") { cond++; if (ok) condok++; }
         });
         var sk = (p.skills || []).join(" ");
-        if (pr.rub && pr.rubN) {
-          var fr = pr.rub.filter(Boolean).length / pr.rubN;
+        if (pr.ai || pr.rub && pr.rubN) {
+          var fr = pr.ai ? pr.ai.pts / pr.ai.max : pr.rub.filter(Boolean).length / pr.rubN;
           if (/conditions/.test(sk)) { cond++; condok += fr; }
           if (/ci-interp/.test(sk)) { interp++; interpok += fr; }
           if (/conclusion/.test(sk)) { conc++; concok += fr; }

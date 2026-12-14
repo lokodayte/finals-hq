@@ -7,7 +7,7 @@
 
   function emit() { listeners.slice().forEach(function (fn) { try { fn(PY.status()); } catch (e) {} }); }
   function spawn() {
-    try { worker = new Worker("js/gym/worker.js?v=fhq-v10") /* keep the tag in step with sw.js VERSION */; gen++; }
+    try { worker = new Worker("js/gym/worker.js?v=fhq-v11") /* keep the tag in step with sw.js VERSION */; gen++; }
     catch (e) { state = "error"; err = "This browser blocked the Python worker (" + e.message + ")."; emit(); return false; }
     worker.onmessage = function (e) {
       var d = e.data;

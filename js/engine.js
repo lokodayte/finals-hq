@@ -15,20 +15,24 @@
   E.subjectOfExam = function () { return "stats"; };
 
   /* ---------- grading ---------- */
-  E.parseNum = function (s) {
-    if (s == null) return NaN; s = String(s).trim().replace(/[,$\s]/g, "").replace(/−/g, "-");
-    if (/%$/.test(s)) return parseFloat(s) / 100;
-    if (/^-?\d*\.?\d+\/\d*\.?\d+$/.test(s)) { var p = s.split("/"); return parseFloat(p[0]) / parseFloat(p[1]); }
-    return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s) ? parseFloat(s) : NaN;
+  E.parseNum = function (s) { var r = F.GR.read(s); return r && r.v !== undefined ? r.v : NaN; };
+  /* grading spec of a numeric part (interval bounds are recognised from the prompt) */
+  E.numSpec = function (p, q) {
+    var f = {ans: p.answer, tol: p.tol || 0, count: p.tol === 0}, m = /(lower|upper) bound/i.exec(p.prompt || "");
+    if (/^\(?[a-z]?\)?\s*P\(|p-value|sample proportion/i.test(p.prompt || "")) f.prob = true;
+    if (m) f.bound = /lower/i.test(m[1]) ? "lo" : "hi";
+    if (m && q) { var o = q.parts.filter(function (x) { return x !== p && x.type === "num" && /(lower|upper) bound/i.test(x.prompt || ""); })[0]; if (o) f.half = Math.abs(o.answer - p.answer) / 2; }
+    return f;
   };
   E.normOut = function (s) { return String(s || "").replace(/\r/g, "").split("\n").map(function (l) { return l.replace(/\s+$/, ""); }).join("\n").replace(/\n+$/, "").replace(/^\n+/, ""); };
   // returns {score: 0..1 | null, auto: bool}
-  E.gradePart = function (p, r) {
+  E.gradePart = function (p, r, q) {
     if (r == null || r === "") return {score: p.type === "written" || p.type === "code" ? null : 0, auto: true, blank: true};
     switch (p.type) {
-      case "mcq": return {score: +r === p.answer ? 1 : 0, auto: true};
-      case "tf": return {score: (r === true || r === "true") === p.answer ? 1 : 0, auto: true};
-      case "num": var v = E.parseNum(r); return {score: isFinite(v) && Math.abs(v - p.answer) <= (p.tol || 0) + 1e-9 ? 1 : 0, auto: true};
+      case "mcq": return {score: +r === p.answer ? 1 : 0, auto: true, msg: +r === p.answer ? "Correct choice." : "You chose “" + (p.choices[+r] || "?") + "”. The key is “" + p.choices[p.answer] + "”."};
+      case "tf": var tv = r === true || r === "true"; return {score: tv === p.answer ? 1 : 0, auto: true, msg: (tv === p.answer ? "Correct: the statement is " : "The statement is ") + (p.answer ? "true." : "false.")};
+      case "num": var n1 = F.GR.num(E.numSpec(p, q), r); if (n1.st === "blank") return {score: 0, auto: true, blank: true};
+        return {score: n1.score, auto: true, review: n1.st === "review", st: n1.st, msg: n1.msg, check: n1.check};
       case "output": return {score: E.normOut(r) === E.normOut(p.answer) ? 1 : 0, auto: true};
       case "order":
         if (!Array.isArray(r) || r.length !== p.lines.length) return {score: 0, auto: true};
@@ -46,10 +50,11 @@
     }
     return {score: null, auto: false};
   };
+  /* Average of the question's parts. Parts that could not be read (review) are pending: they are left out, not counted as wrong. */
   E.gradeQ = function (q, resp) {
-    resp = resp || {}; var scores = [], pending = false, self = false;
-    q.parts.forEach(function (p, i) { var g = E.gradePart(p, resp[i]); if (g.score == null) pending = true; else scores.push(g.score); if (!g.auto) self = true; });
-    return {score: pending && !scores.length ? null : scores.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, q.parts.length), pending: pending, self: self};
+    resp = resp || {}; var scores = [], pending = false, self = false, rev = 0;
+    q.parts.forEach(function (p, i) { var g = E.gradePart(p, resp[i], q); if (g.review) { rev++; return; } if (g.score == null) pending = true; else scores.push(g.score); if (!g.auto) self = true; });
+    return {score: !scores.length ? null : scores.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, q.parts.length - rev), pending: pending || rev > 0, self: self, review: rev};
   };
   E.answerText = function (p, r) {
     if (r == null || r === "") return "(blank)";
@@ -107,16 +112,41 @@
   E.mistakesDue = function (sub) {
     var t = U.today();
     return Object.keys(F.S.mistakes).map(function (k) { return F.S.mistakes[k]; }).filter(function (m) {
-      return !m.mastered && E.Q[m.qid] && (!sub || m.subject === sub) && (m.reviews || []).some(function (r) { return !r.done && r.due <= t; });
+      return !m.mastered && E.Q[m.qid] && (!sub || m.subject === sub) && !E.notAMistake(m) && (m.reviews || []).some(function (r) { return !r.done && r.due <= t; });
     });
   };
-  E.unresolved = function (sub) { return Object.keys(F.S.mistakes).map(function (k) { return F.S.mistakes[k]; }).filter(function (m) { return !m.mastered && E.Q[m.qid] && (!sub || m.subject === sub); }); };
+  E.unresolved = function (sub) { return Object.keys(F.S.mistakes).map(function (k) { return F.S.mistakes[k]; }).filter(function (m) { return !m.mastered && E.Q[m.qid] && (!sub || m.subject === sub) && !E.notAMistake(m); }); };
+
+  /* ---------- effective attempts ----------
+     S.attempts keeps every score exactly as it was recorded. For statistics, the score of a question inside a finished
+     session is recomputed from the saved answers (grading fixes) and replaced by an imported AI review when there is one.
+     Written answers that only an AI has graded are added as extra entries. Nothing is written back. */
+  var effMemo = null;
+  E.effAttempts = function () {
+    var S = F.S, AS = F.AS; if (!AS) return S.attempts;
+    var key = [S.attempts.length, S.examHistory.length, AS.rev, S.examHistory.reduce(function (n, r) { return n + Object.keys(r.checked || {}).length; }, 0)].join("|"); if (effMemo && effMemo.key === key && effMemo.S === S) return effMemo.v;
+    var out = S.attempts.map(function (a) { return a; }), fixed = {};
+    S.examHistory.forEach(function (r) {
+      if (r.subject !== "stats" || !r.end || !Array.isArray(r.qids)) return;
+      r.qids.forEach(function (qid) {
+        var x = E.Q[qid] ? AS.quizScore(r, qid) : null; if (!x) return; var hit = -1;
+        S.attempts.forEach(function (a, i) { if (a.qid === qid && a.mode === r.mode && a.ts >= r.start && a.ts <= r.end + 3000) hit = i; });
+        if (hit < 0) S.attempts.some(function (a, i) { if (a.qid === qid && a.mode === r.mode && a.self && a.ts > r.end && r.checked && r.checked[qid] != null && Math.abs(a.score - r.checked[qid]) < 0.002) { hit = i; return true; } });
+        if (hit < 0) { if (x.ai) out.push({qid: qid, subject: "stats", topic: E.Q[qid].topic, score: x.score, ts: r.end, mode: r.mode, self: false, ai: true}); return; }
+        var a0 = S.attempts[hit]; if (Math.abs(a0.score - x.score) < 0.0006 || (!x.ai && x.score < a0.score)) return; // a re-grade only ever corrects marks that were too low; an AI review may go both ways
+        out[hit] = Object.assign({}, a0, {score: x.score, ai: x.ai || undefined, regraded: true}); if (x.score > 0.999) fixed[qid] = Math.max(fixed[qid] || 0, a0.ts);
+      });
+    });
+    out.sort(function (a, b) { return a.ts - b.ts; }); effMemo = {key: key, S: S, v: out, fixed: fixed}; return out;
+  };
+  /* the answer that created this mistake has since been confirmed as right */
+  E.notAMistake = function (m) { E.effAttempts(); return !!(effMemo && effMemo.fixed[m.qid] && m.count === 1 && Math.abs(effMemo.fixed[m.qid] - m.last) < 3000); };
 
   /* ---------- topic stats ---------- */
   E.MIN_TOPIC = 5; E.MIN_READY = 20;
   E.topicStats = function (sub) {
     var out = {}; Object.keys(E.topics[sub] || {}).forEach(function (t) { out[t] = {topic: t, n: 0, recent: [], acc: null}; });
-    F.S.attempts.forEach(function (a) { if (a.subject === sub && out[a.topic]) { out[a.topic].n++; out[a.topic].recent.push(a.score); } });
+    E.effAttempts().forEach(function (a) { if (a.subject === sub && out[a.topic]) { out[a.topic].n++; out[a.topic].recent.push(a.score); } });
     Object.keys(out).forEach(function (t) {
       var o = out[t], r = o.recent.slice(-10);
       o.acc = r.length ? r.reduce(function (x, y) { return x + y; }, 0) / r.length : null;
@@ -124,11 +154,13 @@
     });
     return out;
   };
+  /* score shown for a finished session: the AI-verified / re-graded one when it can be computed, else the stored one */
+  E.recScore = function (r) { if (r.score == null && !(F.AS && F.AS.ensure().grades[r.id])) return r.score; var at = F.AS && F.AS.build("quiz:" + r.id); return at ? at.sum.low : r.score; };
   E.levelLabel = {insufficient: "Not enough evidence", relearn: "Relearn (<60%)", targeted: "Targeted practice (60–79%)", review: "Review & challenge (80–89%)", maintain: "Maintain (≥90%)"};
 
   /* ---------- readiness: 40% accuracy, 25% coverage, 25% latest simulation, 10% unresolved mistakes ---------- */
   E.readiness = function (sub) {
-    var att = F.S.attempts.filter(function (a) { return a.subject === sub; });
+    var att = E.effAttempts().filter(function (a) { return a.subject === sub; });
     var ts = E.topicStats(sub), topics = Object.keys(ts);
     var res = {subject: sub, n: att.length, need: E.MIN_READY, blocking: [], parts: {}};
     var covered = topics.filter(function (t) { return ts[t].n >= E.MIN_TOPIC; });
@@ -144,7 +176,7 @@
     var acc = withData.reduce(function (s, t) { return s + ts[t].acc; }, 0) / withData.length;
     var cov = covered.length / topics.length;
     var sims = F.S.examHistory.filter(function (e) { return e.subject === sub && e.mode === "sim" && e.score != null; });
-    var sim = sims.length ? sims[sims.length - 1].score : null;
+    var sim = sims.length ? E.recScore(sims[sims.length - 1]) : null;
     var mist = 1 - Math.min(1, unres / 10);
     res.parts = {accuracy: acc, coverage: cov, simulation: sim, mistakes: mist};
     var w = {accuracy: 0.4, coverage: 0.25, simulation: 0.25, mistakes: 0.1};
@@ -201,6 +233,10 @@
       .sort(function (a, b) { return U.deadlineDate(a) - U.deadlineDate(b); });
     var missed = F.P ? F.P.missed() : [];
     if (missed.length) add(0, "general", "Re-plan " + missed.length + " missed task" + (missed.length > 1 ? "s" : ""), "Unfinished tasks from earlier days are spread over the remaining days (not all dumped on tomorrow).", "#/planner?redistribute=1");
+    (F.AS ? F.AS.topics() : []).slice(0, 2).forEach(function (t) {
+      var wb = F.WB && F.WB.topicKnown(t.topic);
+      add(2, "stats", "AI review: revise " + (wb ? F.WB.topicName(t.topic) : E.topicName("stats", t.topic)), (t.reason || "Recommended after grading “" + t.title + "”.").slice(0, 180), wb ? "#/stats?tab=work&start=topic&topic=" + t.topic : "#/exams?start=learn&subject=stats&topic=" + t.topic);
+    });
     ["stats"].forEach(function (sub) {
       var ex = exams.filter(function (d) { return d.subject === sub; })[0];
       var days = ex ? U.daysBetween(today, ex.date) : 99;

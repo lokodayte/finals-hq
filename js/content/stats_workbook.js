@@ -6278,13 +6278,13 @@ FHQ.statsWB = {
 "label": "Answer (by hand)"
 }
 ],
-"key": "Collect a larger random sample so that both np₀ and n(1 − p₀) are at least 10 (here n would need to be at least 101).",
+"key": "Collect a larger random sample so that both np₀ and n(1 − p₀) are at least 10 (here n would need to be at least 100).",
 "skills": [
 "conditions-test"
 ],
 "rubric": [
 "Says to take a larger random sample.",
-"(Bonus) finds the smallest n that works: 101."
+"(Bonus) finds the smallest n that works: 100."
 ]
 }
 ]
@@ -8806,7 +8806,10 @@ FHQ.statsWB = {
 "No inference — the conditions are not met"
 ]
 ],
-"ans": "none"
+"ans": [
+"none",
+"ht-prop"
+]
 },
 {
 "k": "s",

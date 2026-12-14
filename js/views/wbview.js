@@ -94,11 +94,11 @@
 
   function resHtml(r) {
     if (!r || r.st === "skip" || r.st === "self") return "";
-    var cls = r.st === "ok" ? "ok" : r.st === "part" ? "part" : "no", ico = r.st === "ok" ? "✓" : r.st === "part" ? "◐" : r.st === "blank" ? "○" : "✗";
+    var cls = r.st === "ok" ? "ok" : r.st === "part" ? "part" : r.st === "review" ? "review" : r.st === "blank" ? "self" : "no", ico = r.st === "ok" ? "✓" : r.st === "part" ? "◐" : r.st === "review" ? "🔎 Needs AI review." : r.st === "blank" ? "○" : "✗";
     var h = '<span class="gtag auto">auto-checked</span> <strong>' + ico + "</strong> ";
     if (r.st === "no" && r.why) {
       h += "<strong>What went wrong:</strong> " + esc(r.why) + (r.matters ? " <strong>Why it matters:</strong> " + esc(r.matters) : "") + (r.check ? " <strong>Check:</strong> " + esc(r.check) : "");
-    } else h += esc(r.msg || "");
+    } else h += esc(r.msg || "") + (r.st === "part" && r.why ? " " + esc(r.why) : "") + (r.st === "part" && r.check ? " <strong>Check:</strong> " + esc(r.check) : "");
     return '<div class="af-res ' + cls + '">' + h + "</div>";
   }
 
@@ -171,7 +171,7 @@
           if (o.onChecked) o.onChecked(a);
         });
       };
-      if (blanks) F.ui.confirm(blanks + " answer field" + (blanks > 1 ? "s are" : " is") + " empty. Check anyway? (Empty fields count as wrong.)", go); else go();
+      if (blanks) F.ui.confirm(blanks + " answer field" + (blanks > 1 ? "s are" : " is") + " empty. Check anyway? (Empty fields are marked as unanswered and earn no points.)", go); else go();
     }
     function showResults(a, graded, v) {
       root.querySelectorAll("input,select,textarea,button[data-v]").forEach(function (x) { if (!x.closest(".wb-ref")) x.disabled = true; });
@@ -192,9 +192,9 @@
           var pr = a.parts[pid]; root.querySelector('[data-rubst="' + pid + '"]').textContent = G.partMastered(pr) ? "Saved — this part counts as mastered." : "Saved.";
         };
       });
-      var auto = 0, n = 0; q.parts.forEach(function (p) { if (graded[p.id].auto != null) { auto += graded[p.id].auto; n++; } });
-      acts.innerHTML = '<div class="notice ' + (n && auto === n ? "good" : "info") + ' small" style="width:100%">Auto-checked parts: <strong>' + (n ? Math.round(auto / n * 100) + "%" : "none") + "</strong>" +
-        (q.parts.some(function (p) { return (p.rubric || []).length; }) ? " · Written parts: tick the self-check boxes above (they decide mastery)." : "") +
+      var auto = 0, n = 0, rv = 0; q.parts.forEach(function (p) { rv += graded[p.id].rev || 0; if (graded[p.id].auto != null) { auto += graded[p.id].auto; n++; } });
+      acts.innerHTML = '<div class="notice ' + (n && auto === n ? "good" : "info") + ' small" style="width:100%">Auto-checked parts: <strong>' + (n ? Math.round(auto / n * 100) + "%" : "none") + "</strong>" + (rv ? " · " + rv + " answer" + (rv > 1 ? "s need" : " needs") + " AI review (not counted as wrong)" : "") +
+        (q.parts.some(function (p) { return (p.rubric || []).length; }) ? " · Written parts: tick the self-check boxes above. They decide mastery only; they do not change whether your answer is correct." : "") +
         (a.indep ? "" : ' · <span class="gtag self">practice attempt</span> you saw the solution earlier today, so this does not count toward mastery.') +
         (a.ink ? " · Your handwriting was saved as a separate, locked copy." : " · No handwriting was written for this attempt.") + "</div>" +
         '<button class="btn" data-a="retry">Try again from scratch</button><button class="btn" data-a="fix">Correct my work</button>' + (o.nextHtml || "");
@@ -225,6 +225,7 @@
       tile("⏱️", "Mock finals", "3 full exams, like the practice test", "#/stats?tab=mock", true),
       tile("📖", "Study guide", "The professor's guide, condensed", "#/stats?tab=guide"),
       tile("📈", "Readiness", "What the data says", "#/stats?tab=ready"),
+      tile("📋", "Results & AI review", "Scores, whole-test export, import", "#/stats?tab=results"),
       tile("🗂️", "Mistake notebook", "Past handwritten attempts", "#/stats?tab=notebook")], "sm");
     h += '<div class="card"><h2>Older tools</h2><p class="small">Quick multiple-choice quizzes (133 verified questions), the five older practice exams, formulas, tables, calculators and the visualizer are still here: <a href="#/stats?tab=start">Quick quizzes</a> · <a href="#/exams?subject=stats">Older practice exams</a> · <a href="#/stats?tab=tables">z & t tables</a> · <a href="#/stats?tab=calc">Calculators</a> · <a href="#/stats?tab=viz">Visualizer</a>.</p></div>';
     b.innerHTML = h;
@@ -240,16 +241,20 @@
 
   V.test = function (b) {
     var o = WB.official(), h = '<div class="card"><div class="card-h"><h2>' + esc(OFF.title) + '</h2><span class="tiny muted">12 questions · 29 answer parts · original wording</span></div><p class="small"><strong>Instructions:</strong> ' + esc(OFF.instructions) + "</p>" +
-      '<div class="row"><a class="btn" href="#/stats?tab=mock&setup=official">Take it as a timed exam</a><a class="btn" href="#/stats?tab=print&set=official">Printable version</a></div></div>';
+      '<div class="row"><a class="btn" href="#/stats?tab=mock&setup=official">Take it as a timed exam</a><a class="btn" href="#/stats?tab=print&set=official">Printable version</a></div></div><div id="asPanel"></div>' +
+      '<p class="small as-legend">Last attempt, per part: ' + ["correct", "partial", "incorrect", "review"].map(F.ASview.chip).join(" ") + ' <span class="as-chip unanswered">○ Not tried</span> · ★ = mastered (right on your own, and every self-check box ticked)</p>';
     OFF.sections.forEach(function (sec) {
-      h += '<h3 class="section-t">' + esc(sec[0]) + '</h3><div class="card"><table class="tbl"><thead><tr><th>#</th><th>Question</th><th>Parts mastered</th><th>Status</th><th></th></tr></thead><tbody>' +
+      h += '<h3 class="section-t">' + esc(sec[0]) + '</h3><div class="card"><table class="tbl"><thead><tr><th>#</th><th>Question</th><th>Last attempt</th><th>Status</th><th></th></tr></thead><tbody>' +
         sec[1].map(function (n) {
           var q = OFF.qs[n - 1], s = o.list[n - 1];
           var stt = s.mastered ? '<span class="good">mastered</span>' : s.tried ? "practising" : "not tried";
-          return "<tr><td>" + n + "</td><td>" + esc(q.title) + "</td><td>" + s.parts.map(function (p, i) { return '<span title="' + esc(q.parts[i].label || "part") + '">' + (p.mastered ? "🟢" : p.tried ? "🟠" : "⚪") + "</span>"; }).join(" ") + "</td><td>" + stt + '</td><td><a class="btn sm' + (s.tried ? "" : " primary") + '" href="#/stats?tab=solve&q=' + q.id + '">' + (s.tried ? "Again" : "Solve") + "</a></td></tr>";
+          return "<tr><td>" + n + "</td><td>" + esc(q.title) + "</td><td>" + s.parts.map(function (p, i) { var k = p.tried ? p.status : "unanswered", S = F.AS.STATUS[k]; return '<span class="as-dot ' + k + '" title="' + esc((q.parts[i].label || "answer") + " " + (p.tried ? S[1] : "Not tried") + (p.mastered ? ", mastered" : "")) + '">' + S[0] + (p.mastered ? "★" : "") + "</span>"; }).join(" ") + "</td><td>" + stt + '</td><td><a class="btn sm' + (s.tried ? "" : " primary") + '" href="#/stats?tab=solve&q=' + q.id + '">' + (s.tried ? "Again" : "Solve") + "</a></td></tr>";
         }).join("") + "</tbody></table></div>";
     });
     b.innerHTML = h;
+    if (F.AS.list().some(function (x) { return x.ref === "official"; })) F.ASview.panel(b.querySelector("#asPanel"), "official", {onChange: F.render, onLoad: function (at) {
+      var a = b.querySelector("#asPanel .as-acts"); if (a) a.insertAdjacentHTML("beforeend", '<a class="btn" href="#/stats?tab=results&a=official">See every part with the reason</a>');
+    }});
   };
 
   /* solve: a single question (?q=) or the current session (?sess=1) */
@@ -266,7 +271,7 @@
       }
       q = WB.byId(sess.cur);
       var k = sess.done.length + 1, n = sess.size, sAtt = w.att.filter(function (a) { return a.sess === sess.id; });
-      var indepOk = sAtt.filter(function (a) { return a.indep && Object.keys(a.parts).every(function (pid) { return a.parts[pid].auto == null || a.parts[pid].auto === 1; }); }).length;
+      var indepOk = sAtt.filter(function (a) { return a.indep && (function () { var lv = WB.live(a); return Object.keys(lv).every(function (pid) { return !lv[pid].rev && (lv[pid].auto == null || lv[pid].auto === 1); }); })(); }).length;
       top = '<div class="sess-bar no-print"><strong>' + esc(sessName(sess)) + "</strong> · Question " + k + (n ? " of " + n : "") + " · " + sess.done.length + " done" + (n ? " · " + (n - sess.done.length) + " left" : "") + " · " + indepOk + " fully right on your own · official parts mastered " + WB.official().pMastered + "/29" + F.ui.bar(n ? sess.done.length / n : 0) +
         '<button class="btn sm" data-a="skipq">Skip</button><button class="btn sm" data-a="endsess">End session</button></div>';
     } else {
@@ -302,7 +307,7 @@
       if (mode !== "topic" || qs.topic) { w.sess = {id: U.uid("ws"), mode: mode, topic: qs.topic || null, size: qs.size != null ? +qs.size : w.settings.sessLen, start: Date.now(), done: [], cur: null}; save(); F.go("#/stats?tab=solve&sess=1"); return; }
     }
     var a = w.sess && !w.sess.end ? w.sess : null;
-    var h = (a ? '<div class="notice info">Unfinished: <strong>' + esc(sessName(a)) + "</strong> — " + a.done.length + " of " + (a.size || "∞") + ' done. <a class="btn sm primary" href="#/stats?tab=solve&sess=1">Continue</a> <button class="btn sm" data-a="drop">End it</button></div>' : "") +
+    var h = (a ? '<div class="notice info">Unfinished: <strong>' + esc(sessName(a)) + "</strong> — " + a.done.length + " of " + (a.size || "∞") + ' done. <a class="btn sm primary" href="#/stats?tab=solve&sess=1">Continue</a> <button class="btn sm" data-a="drop">End it</button> <button class="btn sm" data-a="expsess">Export entire session to AI</button></div>' : "") +
       '<div class="card"><h2>Start a practice session</h2><p class="small">Every session has a finish line. Questions are handwritten — default is ' + w.settings.sessLen + " substantial questions.</p>" +
       '<div class="af"><div class="af-row"><label>Length</label><div class="af-in" id="lenSel">' + [5, 10, 15, 0].map(function (n) { return '<button type="button" class="btn' + (w.settings.sessLen === n ? " primary" : "") + '" data-len="' + n + '">' + (n || "Unlimited") + "</button>"; }).join("") + "</div></div>" +
       '<div class="af-row"><label>Type</label><div class="af-in"><a class="btn primary" data-go="daily">Daily practice</a><a class="btn" data-go="weak">Weakness training</a><a class="btn" data-go="adv">Advanced (method not named)</a></div></div>' +
@@ -317,35 +322,38 @@
       };
     });
     var dr = b.querySelector('[data-a="drop"]'); if (dr) dr.onclick = endSession;
+    var xs = b.querySelector('[data-a="expsess"]'); if (xs) xs.onclick = function () { F.ASview.exportTest("sess:" + a.id); };
   };
   V.sessdone = function (b, qs) {
     var w = st(), s = w.sessHist.filter(function (x) { return x.id === qs.id; })[0];
     if (!s) { b.innerHTML = '<div class="card">Session not found. <a href="#/stats?tab=work">Back</a></div>'; return; }
     var atts = w.att.filter(function (a) { return a.sess === s.id; }), parts = 0, full = 0, tags = {}, skills = {}, indep = 0;
-    atts.forEach(function (a) { Object.keys(a.parts).forEach(function (pid) { var pr = a.parts[pid]; parts++; if (G.partMastered(pr)) full++; (pr.tags || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); }); if (a.indep) indep++; var q = WB.byId(a.qid); if (q) skills[WB.topicName(q.topic)] = 1; });
+    atts.forEach(function (a) { var lv = WB.live(a); Object.keys(lv).forEach(function (pid) { var pr = lv[pid]; parts++; if (pr.status === "correct" || (pr.auto === 1 && !pr.rev && !pr.ai)) full++; (pr.tags || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); }); if (a.indep) indep++; var q = WB.byId(a.qid); if (q) skills[WB.topicName(q.topic)] = 1; });
     var mins = Math.round(((s.end || Date.now()) - s.start) / 6e4), wl = WB.weakList().slice(0, 3);
     b.innerHTML = '<div class="card"><h2>Session complete 🎉 — ' + esc(sessName(s)) + '</h2><div class="gym-kpis">' +
-      [[atts.length, "questions checked"], [full + "/" + parts, "parts fully right"], [indep + "/" + atts.length, "without seeing a solution"], [mins + " min", "time"]].map(function (k) { return '<div class="gk"><div class="kpi">' + esc(k[0]) + '</div><div class="tiny muted">' + esc(k[1]) + "</div></div>"; }).join("") + "</div>" +
+      [[atts.length, "questions checked"], [full + "/" + parts, "parts with all checked answers right"], [indep + "/" + atts.length, "without seeing a solution"], [mins + " min", "time"]].map(function (k) { return '<div class="gk"><div class="kpi">' + esc(k[0]) + '</div><div class="tiny muted">' + esc(k[1]) + "</div></div>"; }).join("") + "</div>" +
       "<p class=\"small\"><strong>Skills practised:</strong> " + (Object.keys(skills).map(esc).join(", ") || "—") + "</p>" +
       "<p class=\"small\"><strong>Mistakes in this session:</strong> " + (Object.keys(tags).map(function (t) { return esc(WB.TAGS[t] || t) + " ×" + tags[t]; }).join(", ") || "none detected by the auto-checker (written parts are self-assessed)") + "</p>" +
       "<p class=\"small\"><strong>Remaining weaknesses (last 3 weeks):</strong> " + (wl.map(function (x) { return esc(x.name); }).join(", ") || "none recorded") + "</p>" +
-      '<div class="row"><a class="btn primary" href="#/stats?tab=work&start=' + (wl.length ? "weak" : "daily") + '">Recommended: ' + (wl.length ? "Weakness training" : "Another daily session") + ' →</a><a class="btn" href="#/stats?tab=home">Finish</a></div></div>';
+      '<div class="row"><a class="btn primary" href="#/stats?tab=work&start=' + (wl.length ? "weak" : "daily") + '">Recommended: ' + (wl.length ? "Weakness training" : "Another daily session") + ' →</a><a class="btn" href="#/stats?tab=home">Finish</a></div></div><div id="asPanel"></div>';
+    if (atts.length) F.ASview.panel(b.querySelector("#asPanel"), "sess:" + s.id, {breakdown: true});
   };
 
   /* ---------------------------------------------------------------- mistake notebook */
   V.notebook = function (b) {
     var w = st(), list = w.att.slice().reverse().slice(0, 60);
     b.innerHTML = '<div class="card"><h2>Mistake notebook</h2><p class="small">Every checked attempt keeps its own locked copy of your handwriting. Tap one to review it next to the verified steps.</p><div class="thumbs" id="nbList">' +
-      (list.length ? list.map(function (a) { var q = WB.byId(a.qid); if (!q) return ""; var full = Object.keys(a.parts).every(function (p) { return G.partMastered(a.parts[p]); }); return '<a class="thumb" href="#/stats?tab=review&att=' + a.id + '" style="color:inherit;text-decoration:none"><div data-th="' + esc(a.ink || "") + '" style="height:120px;display:flex;align-items:center;justify-content:center" class="tiny muted">' + (a.ink ? "…" : "no handwriting") + '</div><div class="tiny"><strong>' + esc(q.n ? "Q" + q.n : q.id) + "</strong> " + esc(q.title).slice(0, 40) + '</div><div class="tiny ' + (full ? "good" : "bad") + '">' + (full ? "all parts right" : "needs work") + " · " + new Date(a.ts).toLocaleDateString() + "</div></a>"; }).join("") : '<p class="small muted">No attempts yet.</p>') + "</div></div>";
+      (list.length ? list.map(function (a) { var q = WB.byId(a.qid); if (!q) return ""; var lv = WB.live(a), ks = Object.keys(lv), full = ks.every(function (p) { return lv[p].status === "correct"; }), rv = !full && ks.every(function (p) { return lv[p].status === "correct" || lv[p].status === "review"; }); return '<a class="thumb" href="#/stats?tab=review&att=' + a.id + '" style="color:inherit;text-decoration:none"><div data-th="' + esc(a.ink || "") + '" style="height:120px;display:flex;align-items:center;justify-content:center" class="tiny muted">' + (a.ink ? "…" : "no handwriting") + '</div><div class="tiny"><strong>' + esc(q.n ? "Q" + q.n : q.id) + "</strong> " + esc(q.title).slice(0, 40) + '</div><div class="tiny ' + (full ? "good" : rv ? "muted" : "bad") + '">' + (full ? "all parts right" : rv ? "written part to review" : "needs work") + " · " + new Date(a.ts).toLocaleDateString() + "</div></a>"; }).join("") : '<p class="small muted">No attempts yet.</p>') + "</div></div>";
     b.querySelectorAll("[data-th]").forEach(function (el) { var id = el.getAttribute("data-th"); if (!id) return; F.Ink.thumb(id, 170).then(function (t) { if (t) el.innerHTML = '<img alt="handwriting preview" src="' + t.url + '">'; else el.textContent = "no handwriting saved"; }, function () { el.textContent = "(storage unavailable)"; }); });
   };
   V.review = function (b, qs) {
     var w = st(), a = w.att.filter(function (x) { return x.id === qs.att; })[0], q = a && WB.byId(a.qid);
     if (!q) { b.innerHTML = '<div class="card">Attempt not found.</div>'; return; }
     var qh = '<div class="pw-card"><a href="#/stats?tab=notebook">← Notebook</a><h2>' + esc(q.title) + '</h2><div class="tiny muted">Attempt from ' + new Date(a.ts).toLocaleString() + (a.indep ? "" : " · practice (solution seen that day)") + '</div><div class="orig-q">' + esc(q.text) + "</div></div>";
+    var ai = F.AS.forAttempt(a);
     q.parts.forEach(function (p) {
-      var pr = a.parts[p.id] || {}, vals = (a.vals || {})[p.id] || {};
-      qh += '<div class="pw-card"><strong>' + esc(p.label) + "</strong> " + esc(p.text) + p.fields.map(function (f) { if (f.type === "written") return ""; var r = G.field(f, vals[f.k]); if (r.st === "skip") return ""; var shown = f.type === "hyp" ? JSON.stringify(vals[f.k] || {}) : (vals[f.k] == null ? "" : vals[f.k]); return '<div class="small">' + esc(f.label || "Answer") + ": <code>" + esc(shown) + "</code></div>" + resHtml(r); }).join("") +
+      G.prep(p); var pr = a.parts[p.id] || {}, vals = (a.vals || {})[p.id] || {};
+      qh += '<div class="pw-card"><strong>' + esc(p.label) + "</strong> " + esc(p.text) + p.fields.map(function (f) { if (f.type === "written") return ""; var r = G.field(f, vals[f.k]); if (r.st === "skip") return ""; var shown = f.type === "hyp" ? JSON.stringify(vals[f.k] || {}) : (vals[f.k] == null ? "" : vals[f.k]); return '<div class="small">' + esc(f.label || "Answer") + ": <code>" + esc(shown) + "</code></div>" + resHtml(r); }).join("") + (ai && ai.g.parts[p.id] ? F.ASview.partAI({ai: ai.g.parts[p.id]}) : "") +
         (pr.rubN ? '<div class="small">Self-check: ' + (pr.rub ? pr.rub.filter(Boolean).length + "/" + pr.rubN : "not done") + "</div>" : "") + '<details class="clarify"><summary>Verified steps</summary><div class="orig-q small">' + esc(p.key) + "</div></details></div>";
     });
     qh += '<div class="row"><a class="btn primary" href="#/stats?tab=solve&q=' + q.id + '">Try it again</a></div>';
@@ -369,8 +377,12 @@
       '<div class="af-row"><label>Allowed during the exam</label><div class="af-in">' + [["formula", "Formula sheet"], ["z", "z-table"], ["t", "t-table"]].map(function (r) { return '<label class="small"><input type="checkbox" data-res="' + r[0] + '"' + (w.settings.res[r[0]] ? " checked" : "") + "> " + r[1] + "</label>"; }).join("") + '</div><div class="tiny muted">Use your own physical calculator, as in the real exam.</div></div></div>' +
       '<div class="row" style="margin-top:.6rem"><button class="btn primary big" data-a="start">Start exam</button><a class="btn" id="prLink" href="#/stats?tab=print&set=' + (setup || "m1") + '">Printable version</a></div></div>';
     var past = w.exams.filter(function (e) { return e.done; }).slice().reverse();
-    h += '<div class="card"><h2>Past results</h2>' + (past.length ? '<table class="tbl"><thead><tr><th>Exam</th><th>Date</th><th>Auto-checked</th><th>Self-check</th><th>Overall</th><th></th></tr></thead><tbody>' + past.map(function (e) { var sc = examScore(e); return "<tr><td>" + esc(examTitle(e.set)) + "</td><td>" + new Date(e.end).toLocaleDateString() + "</td><td>" + pct(sc.auto) + "</td><td>" + (sc.selfDone ? pct(sc.self) : '<span class="tiny muted">not done</span>') + "</td><td><strong>" + pct(sc.overall) + '</strong></td><td><a href="#/stats?tab=mock&report=' + e.id + '">Report</a></td></tr>'; }).join("") + "</tbody></table>" : '<p class="small muted">No mock finals yet.</p>') + "</div>";
+    h += '<div class="card"><h2>Past results</h2>' + (past.length ? '<table class="tbl"><thead><tr><th>Exam</th><th>Date</th><th>Confirmed</th><th>Possible</th><th>Needs review</th><th></th></tr></thead><tbody>' + past.map(function (e) { return '<tr data-past="' + e.id + '"><td>' + esc(examTitle(e.set)) + "</td><td>" + new Date(e.end).toLocaleDateString() + '</td><td data-c="lo">…</td><td data-c="hi">…</td><td data-c="rv">…</td><td><a href="#/stats?tab=mock&report=' + e.id + '">Report</a></td></tr>'; }).join("") + "</tbody></table>" : '<p class="small muted">No mock finals yet.</p>') + "</div>";
     b.innerHTML = h;
+    past.forEach(function (e) { F.AS.load("mock:" + e.id).then(function (at) {
+      var tr = b.querySelector('[data-past="' + e.id + '"]'); if (!tr || !at) return; var s = at.sum, put = function (k, t) { tr.querySelector('[data-c="' + k + '"]').textContent = t; };
+      put("lo", pct(s.low) + (s.verified ? " (AI verified)" : "")); put("hi", s.pending ? pct(s.low) + "–" + pct(s.high) : pct(s.low)); put("rv", s.counts.review + " parts");
+    }, function () {}); });
     var sel = setup || "m1";
     b.querySelectorAll("[data-ex]").forEach(function (x) { x.onclick = function () { sel = x.getAttribute("data-ex"); b.querySelectorAll("[data-ex]").forEach(function (y) { y.classList.toggle("primary", y === x); }); b.querySelector("#prLink").href = "#/stats?tab=print&set=" + sel; }; });
     b.querySelector('[data-a="start"]').onclick = function () {
@@ -399,11 +411,12 @@
     var list = examQs(ex.set), i = Math.max(0, Math.min(list.length - 1, qs.i != null ? +qs.i : ex.i || 0)); ex.i = i; save();
     var q = list[i];
     var nav = '<div class="qnav" aria-label="Questions">' + list.map(function (x, k) { var a = ex.answers[x.id], any = a && Object.keys(a).some(function (p) { return Object.keys(a[p] || {}).some(function (kk) { var v = a[p][kk]; return v && (typeof v !== "object" || Object.keys(v).some(function (z) { return v[z]; })); }); }); return '<a href="#/stats?tab=mock&i=' + k + '" class="' + (k === i ? "on " : "") + (any || (ex.touched && ex.touched[x.id]) ? "done" : "") + '" aria-label="Question ' + (k + 1) + '">' + (k + 1) + "</a>"; }).join("") + "</div>";
-    var top = '<div class="sess-bar wb-exam-bar no-print"><strong>' + esc(examTitle(ex.set)) + "</strong> · Question " + (i + 1) + " of " + list.length + ' · <span id="exClock"></span>' + nav + '<button class="btn sm danger" data-a="submit">Submit exam</button></div>';
+    var top = '<div class="sess-bar wb-exam-bar no-print"><strong>' + esc(examTitle(ex.set)) + "</strong> · Question " + (i + 1) + " of " + list.length + ' · <span id="exClock"></span>' + nav + '<button class="btn sm" data-a="expex" title="Download the whole test as it is now, for an AI reviewer">Export</button><button class="btn sm danger" data-a="submit">Submit exam</button></div>';
     var navHtml = (i > 0 ? '<a class="btn" href="#/stats?tab=mock&i=' + (i - 1) + '">◀ Previous</a>' : "") + (i < list.length - 1 ? '<a class="btn primary" href="#/stats?tab=mock&i=' + (i + 1) + '">Next ▶</a>' : '<button class="btn primary" data-a="submit2">Review & submit</button>');
     V.workspace(b, q, {ctx: "exam", exam: ex, top: top, navHtml: navHtml});
     function submit() { F.ui.confirm("Submit the exam? Your handwriting will be locked and the results shown. This cannot be undone.", finish); }
     b.querySelectorAll('[data-a="submit"],[data-a="submit2"]').forEach(function (x) { x.onclick = submit; });
+    b.querySelector('[data-a="expex"]').onclick = function () { F.ASview.exportTest("mock:" + ex.id); };
     var clk = b.querySelector("#exClock");
     function tick() {
       if (!clk.isConnected) { clearInterval(iv); return; }
@@ -419,7 +432,7 @@
         var v = ex.answers[x.id] || {}, graded = {};
         x.parts.forEach(function (p) { graded[p.id] = G.part(p, v[p.id], false); });
         var a = WB.record(x, v, graded, {mode: "exam", ink: "st:" + ex.id + ":" + x.id, exam: ex.id});
-        ex.res[x.id] = {}; x.parts.forEach(function (p) { ex.res[x.id][p.id] = {auto: graded[p.id].auto, tags: graded[p.id].tags, rubN: (p.rubric || []).length, rub: null, att: a.id}; });
+        ex.res[x.id] = {}; x.parts.forEach(function (p) { ex.res[x.id][p.id] = {auto: graded[p.id].auto, rev: graded[p.id].rev || undefined, tags: graded[p.id].tags, rubN: (p.rubric || []).length, rub: null, att: a.id}; });
       });
       w.active = null; save();
       Promise.all(list.map(function (x) { return F.Ink.load("st:" + ex.id + ":" + x.id).then(function (d) { return d ? F.Ink.lock(d.id) : null; }); })).catch(function (e) { F.ui.toast("Some handwriting could not be locked: " + e.message, "bad"); }).then(function () { F.go("#/stats?tab=mock&report=" + ex.id); });
@@ -428,28 +441,31 @@
   function report(b, id) {
     var w = st(), ex = w.exams.filter(function (e) { return e.id === id; })[0];
     if (!ex) { b.innerHTML = '<div class="card">Exam not found.</div>'; return; }
-    var list = examQs(ex.set), sc = examScore(ex), dur = Math.round((ex.end - ex.start) / 6e4);
+    var list = examQs(ex.set), dur = Math.round((ex.end - ex.start) / 6e4);
     var h = '<div class="card"><h2>' + esc(examTitle(ex.set)) + ' — results</h2><div class="gym-kpis">' +
-      [[pct(sc.auto), "auto-checked results"], [sc.selfDone ? pct(sc.self) : "pending", "written parts (self-check)"], [pct(sc.overall), "overall (all 29 parts)"], [dur + " min", "time used" + (ex.min ? " of " + ex.min : "")]].map(function (k) { return '<div class="gk"><div class="kpi">' + esc(k[0]) + '</div><div class="tiny muted">' + esc(k[1]) + "</div></div>"; }).join("") + "</div>" +
-      '<p class="tiny muted"><span class="gtag auto">auto-checked</span> numbers, choices and hypotheses were verified by Finals HQ. <span class="gtag self">self-assessed</span> written explanations count only after you tick the rubric below — unticked = 0. Overall = average of all 29 parts.</p>' +
-      '<div class="row"><button class="btn" data-a="pdf">Export exam (PDF with handwriting)</button><button class="btn" data-a="aipdf">Export for AI review (no answers)</button><a class="btn primary" href="#/stats?tab=work&start=weak">Targeted practice →</a></div></div>';
+      [[dur + " min", "time used" + (ex.min ? " of " + ex.min : "")]].map(function (k) { return '<div class="gk"><div class="kpi">' + esc(k[0]) + '</div><div class="tiny muted">' + esc(k[1]) + "</div></div>"; }).join("") + "</div>" +
+      '<p class="tiny muted"><span class="gtag auto">auto-checked</span> numbers, choices and hypotheses were verified by Finals HQ. <span class="gtag self">self-assessed</span> written explanations stay pending until you save a self-check below or import an AI review. Pending is never counted as wrong.</p>' +
+      '<div class="row"><button class="btn" data-a="pdf">Export exam (PDF with handwriting)</button><button class="btn" data-a="aipdf">Export for AI review (no answers)</button><a class="btn primary" href="#/stats?tab=work&start=weak">Targeted practice →</a></div></div><div id="asPanel"></div>';
     list.forEach(function (q, k) {
       var rr = ex.res[q.id] || {}, v = ex.answers[q.id] || {};
       h += '<div class="card"><div class="card-h"><h3>' + (k + 1) + ". " + esc(q.title) + '</h3><a class="btn sm" href="#/stats?tab=mreview&ex=' + ex.id + "&q=" + q.id + '">See my handwriting</a></div><div class="orig-q small">' + esc(q.text) + "</div>";
       q.parts.forEach(function (p) {
         var pr = rr[p.id] || {};
-        h += '<div class="clarify"><strong>' + esc(p.label) + "</strong> " + esc(p.text) + p.fields.map(function (f) { if (f.type === "written" || f.learnOnly) return ""; return resHtml(G.field(f, (v[p.id] || {})[f.k])); }).join("") +
+        h += '<div class="clarify"><strong>' + esc(p.label) + "</strong> " + esc(p.text) + p.fields.map(function (f) { if (f.type === "written" || f.learnOnly) return ""; G.prep(p); return resHtml(G.field(f, (v[p.id] || {})[f.k])); }).join("") + '<div data-ai="' + p.id + '"></div>' +
           '<details><summary class="small">Verified steps</summary><div class="orig-q small">' + esc(p.key) + "</div></details>" +
           ((p.rubric || []).length ? '<div class="rubric"><span class="gtag self">self-assessed</span>' + p.rubric.map(function (r, i) { return '<label><input type="checkbox" data-xr="' + q.id + "|" + p.id + '" data-i="' + i + '"' + (pr.rub && pr.rub[i] ? " checked" : "") + "> " + esc(r) + "</label>"; }).join("") + "</div>" : "") + "</div>";
       });
       h += "</div>";
     });
     b.innerHTML = h;
+    var panel = F.ASview.panel(b.querySelector("#asPanel"), "mock:" + ex.id, {onLoad: function (at) {
+      at.questions.forEach(function (q) { q.parts.forEach(function (p) { var d = b.querySelector('[data-ai="' + p.id + '"]'); if (d) d.innerHTML = '<div class="small" style="margin:.3rem 0">' + F.ASview.chip(p.status) + ' <span class="muted">' + F.AS.pts(p.earned) + (p.pending ? " to " + F.AS.pts(p.earned + p.pending) : "") + " / " + p.points + (p.points === 1 ? " point" : " points") + (p.reason && !p.ai ? ". " + esc(p.reason) : "") + "</span></div>" + F.ASview.partAI(p); }); });
+    }});
     b.querySelectorAll("[data-xr]").forEach(function (c) {
       c.onchange = function () {
         var ids = c.getAttribute("data-xr").split("|"), qid = ids[0], pid = ids[1], pr = ex.res[qid][pid], arr = [];
         b.querySelectorAll('[data-xr="' + qid + "|" + pid + '"]').forEach(function (x) { arr[+x.getAttribute("data-i")] = x.checked; });
-        pr.rub = arr; if (pr.att) WB.setRubric(pr.att, pid, arr); save();
+        pr.rub = arr; if (pr.att) WB.setRubric(pr.att, pid, arr); save(); panel.redraw();
       };
     });
     function pdf(withNothing) {
@@ -494,7 +510,7 @@
   V.ready = function (b) {
     var r = WB.readiness(), o = r.official;
     function box(t, v, src, note) { return '<div class="gk"><div class="tiny muted">' + esc(t) + '</div><div class="kpi">' + (v.v == null ? "—" : pct(v.v)) + '</div><div class="src-l">' + src + (v.n ? " · " + v.n + " answers" : " · no data yet") + "</div>" + (note ? '<div class="tiny muted">' + esc(note) + "</div>" : "") + "</div>"; }
-    var ex = r.exams.map(function (e) { var s = examScore(e); return '<li>' + esc(examTitle(e.set)) + " — overall " + pct(s.overall) + " (auto " + pct(s.auto) + ", self " + (s.selfDone ? pct(s.self) : "pending") + ")</li>"; }).join("");
+    var ex = r.exams.map(function (e) { var at = F.AS.build("mock:" + e.id), s = at.sum; return '<li><a href="#/stats?tab=results&a=mock:' + e.id + '">' + esc(examTitle(e.set)) + "</a>: " + pct(s.low) + " confirmed" + (s.pending ? ", possible " + pct(s.low) + "–" + pct(s.high) : "") + (s.verified ? " (verified by AI review)" : "") + "</li>"; }).join("");
     b.innerHTML = '<div class="card"><h2>Statistics readiness</h2><p class="small">Computed only from what you actually did. Targets for an A (preparation goals, not a grade prediction): all 12 official questions and 29 parts mastered, and ≥ 95% on unfamiliar mock finals.</p>' +
       '<div class="ready-grid">' +
       '<div class="gk"><div class="tiny muted">Official questions mastered</div><div class="kpi">' + o.qMastered + "/12</div>" + F.ui.bar(o.qMastered / 12) + '<div class="src-l">auto + self-assessed</div></div>' +

@@ -144,7 +144,7 @@
     return L;
   }
   /* generic: everything else (planner tasks, older Statistics attempts, flashcards, notes, settings…) */
-  var SKIP = {v: 1, deviceId: 1, gym: 1, wb: 1, migratedV3: 1, created: 1, activeExam: 1, timer: 1};
+  var SKIP = {v: 1, deviceId: 1, gym: 1, wb: 1, migratedV3: 1, created: 1, activeExam: 1, timer: 1, ai: 1};
   function mergeGeneric(L, R, rep, path) {
     Object.keys(R).forEach(function (k) {
       if (!path && SKIP[k]) return;
@@ -157,6 +157,19 @@
         conflict(rep, p, lv, rv, function (v) { L[k] = v; });
       }
     });
+  }
+  /* AI gradings: the newest import of a test wins as a whole (parts of two gradings are never mixed); the other one is kept in its history */
+  function mergeAI(L, R, rep) {
+    if (!R || typeof R !== "object") return L; if (!L || typeof L !== "object") { rep.added.push({path: "ai", n: 1}); return clone(R); }
+    L.exports = L.exports || {}; L.grades = L.grades || {};
+    Object.keys(R.exports || {}).forEach(function (k) { var l = L.exports[k], r = R.exports[k]; if (!l || (r.ts || 0) > (l.ts || 0)) L.exports[k] = clone(r); });
+    Object.keys(R.grades || {}).forEach(function (k) {
+      var l = L.grades[k], r = R.grades[k]; if (!l) { L.grades[k] = clone(r); rep.added.push({path: "ai.grades." + k, n: 1}); return; }
+      if (J(l) === J(r)) return; var win = (r.ts || 0) > (l.ts || 0) ? clone(r) : l, lose = win === l ? r : l, seen = {}, prev = [];
+      (l.prev || []).concat(r.prev || [], lose.ts !== win.ts ? [{ts: lose.ts, by: lose.by, q: lose.q, summary: lose.summary, topics: lose.topics}] : []).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (x) { if (seen[x.ts] || x.ts === win.ts) return; seen[x.ts] = 1; prev.push(clone(x)); });
+      win.prev = prev.slice(-5); L.grades[k] = win;
+    });
+    return L;
   }
   function mergeMistakes(L, R, rep) {
     if (!R || !L) return;
@@ -171,6 +184,7 @@
     mergeGeneric(M, R, rep, "");
     M.gym = mergeGym(M.gym, R.gym, rep);
     M.wb = mergeWB(M.wb, R.wb, rep);
+    if (M.ai || R.ai) M.ai = mergeAI(M.ai, R.ai, rep);
     if (M.gym && M.gym.timeDev) { var t = {}; Object.keys(M.gym.timeDev).forEach(function (d) { var m = M.gym.timeDev[d]; Object.keys(m).forEach(function (day) { t[day] = (t[day] || 0) + m[day]; }); }); M.gym.time = t; }
     return {merged: M, rep: rep, inkPlan: null};
   };

@@ -97,10 +97,10 @@
       card("Final review", "Essential (core) questions, weakest topics first, plus your open mistakes. Feedback on.", '<a class="btn primary" href="#/exams?start=final&subject=' + sub + '">Start final review</a>') +
       card("Question bank", pool(sub).length + " questions in " + Object.keys(E.topics[sub]).length + " topics.", '<a class="btn" href="#/exams?start=learn&subject=' + sub + '">Random mixed set</a>') + "</div>";
     var simH = '<div class="card"><h2>Exam simulations (timed, answers hidden, auto-submit)</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Best</th><th>Last</th><th></th></tr></thead><tbody>' + exams.map(function (x) {
-      var hs = S.examHistory.filter(function (hh) { return hh.examId === x.id && hh.score != null; }), best = hs.length ? Math.max.apply(null, hs.map(function (hh) { return hh.score; })) : null, last = hs.length ? hs[hs.length - 1].score : null;
+      var hs = S.examHistory.filter(function (hh) { return hh.examId === x.id && hh.score != null; }), best = hs.length ? Math.max.apply(null, hs.map(E.recScore)) : null, last = hs.length ? E.recScore(hs[hs.length - 1]) : null;
       return "<tr><td><strong>" + ex(x.title) + '</strong><div class="tiny muted">' + ex(x.desc || "") + "</div></td><td>" + x.questions.length + "</td><td>" + x.minutes + " min</td><td>" + U.pct(best) + "</td><td>" + U.pct(last) + '</td><td><a class="btn sm primary" href="#/exams?start=sim&exam=' + x.id + '">Start</a></td></tr>';
     }).join("") + '</tbody></table></div><p class="tiny muted">' + "Times are editable estimates — your calendar shows the real exam as 8:00–9:00 AM. " + "You can choose a one-time +10-minute practice extension when time runs out (the result is marked “extended”).</p></div>";
-    var histH = '<div class="card"><h2>History</h2>' + (hist.length ? '<table class="tbl"><thead><tr><th>Date</th><th>Session</th><th>Mode</th><th>Score</th><th></th></tr></thead><tbody>' + hist.slice(0, 25).map(function (x) { return "<tr><td>" + new Date(x.end).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "</td><td>" + ex(x.title) + (x.extended ? ' <span class="pill">extended</span>' : "") + "</td><td>" + MODES[x.mode] + "</td><td>" + (x.score == null ? "—" : U.pct(x.score)) + (x.pending ? ' <span class="tiny warn">' + x.pending + " to self-grade</span>" : "") + '</td><td><a class="btn sm" href="#/exams?result=' + x.id + '">Review</a></td></tr>'; }).join("") + "</tbody></table>" : '<p class="muted">No completed sessions yet.</p>') + "</div>";
+    var histH = '<div class="card"><h2>History</h2>' + (hist.length ? '<table class="tbl"><thead><tr><th>Date</th><th>Session</th><th>Mode</th><th>Score</th><th></th></tr></thead><tbody>' + hist.slice(0, 25).map(function (x) { return "<tr><td>" + new Date(x.end).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "</td><td>" + ex(x.title) + (x.extended ? ' <span class="pill">extended</span>' : "") + "</td><td>" + MODES[x.mode] + "</td><td>" + U.pct(E.recScore(x)) + (x.pending ? ' <span class="tiny muted">' + x.pending + " pending</span>" : "") + '</td><td><a class="btn sm" href="#/exams?result=' + x.id + '">Review</a></td></tr>'; }).join("") + "</tbody></table>" : '<p class="muted">No completed sessions yet.</p>') + "</div>";
 
     var nextSim = exams.filter(function (x) { return !S.examHistory.some(function (hh) { return hh.examId === x.id; }); })[0] || exams[0];
     h += F.ui.tiles([
@@ -108,7 +108,7 @@
       {ico: "⚡", title: "Quick 10-minute quiz", sub: "A short warm-up", href: "#/exams?start=quick&subject=" + sub + "&min=10", main: true},
       {ico: "🎯", title: "Full practice exam", sub: nextSim ? nextSim.title + " · " + nextSim.minutes + " min" : "", href: "#/exams?start=sim&exam=" + (nextSim ? nextSim.id : ""), main: true}], "big");
     h += '<div class="section-t">🎯 All practice exams</div>' + F.ui.tiles(exams.map(function (x) {
-      var hs = S.examHistory.filter(function (hh) { return hh.examId === x.id && hh.score != null; }), best = hs.length ? Math.max.apply(null, hs.map(function (hh) { return hh.score; })) : null;
+      var hs = S.examHistory.filter(function (hh) { return hh.examId === x.id && hh.score != null; }), best = hs.length ? Math.max.apply(null, hs.map(E.recScore)) : null;
       return {ico: best == null ? "📝" : best >= 0.8 ? "🌟" : "✅", title: x.title, sub: x.questions.length + " questions · " + x.minutes + " min" + (best == null ? " · not tried yet" : " · best " + U.pct(best)), href: "#/exams?start=sim&exam=" + x.id};
     }));
     h += F.ui.more("🧭 More ways to practise (diagnostic, weak spots, final review, by topic)", modesH) + F.ui.more("📜 Past results", histH) + F.ui.more("ℹ️ How the practice exams work", simH);
@@ -128,7 +128,7 @@
       var answered = function (id) { var r = s.resp[id]; return r && Object.keys(r).some(function (k) { return !/^o/.test(k) && r[k] != null && r[k] !== ""; }); };
       var nAns = s.qids.filter(answered).length;
       var h = '<div class="exam-bar"><div class="row">' + F.ui.badge(s.subject) + "<strong>" + U.esc(s.title) + '</strong><span class="pill">' + MODES[s.mode] + "</span></div>" +
-        '<div class="row"><span class="small">' + nAns + "/" + s.qids.length + " answered</span>" + (timed ? '<span class="clock" id="clk">--:--</span>' : "") + (s.allowTables ? '<button class="btn sm" id="tblBtn">z/t tables</button>' : "") + '<button class="btn sm" id="saveExit">Save & exit</button>' + (fb ? '<button class="btn sm primary" id="finish">Finish</button>' : '<button class="btn sm primary" id="submit">Submit</button>') + "</div></div>";
+        '<div class="row"><span class="small">' + nAns + "/" + s.qids.length + " answered</span>" + (timed ? '<span class="clock" id="clk">--:--</span>' : "") + (s.allowTables ? '<button class="btn sm" id="tblBtn">z/t tables</button>' : "") + '<button class="btn sm" id="saveExit">Save & exit</button>' + (s.subject === "stats" ? '<button class="btn sm" id="expAll" title="Download the whole test as it is now, for an AI reviewer">Export</button>' : "") + (fb ? '<button class="btn sm primary" id="finish">Finish</button>' : '<button class="btn sm primary" id="submit">Submit</button>') + "</div></div>";
       h += '<div class="grid g3"><div class="span2"><div class="row between" style="margin-bottom:.4rem"><span class="small muted">Question ' + (s.cur + 1) + " of " + s.qids.length + '</span><button class="btn sm ' + (s.flags[qid] ? "on" : "") + '" id="flag">⚑ ' + (s.flags[qid] ? "Flagged" : "Flag for later") + "</button></div>" + F.ui.bar((s.cur + 1) / s.qids.length) + '<div id="qhost" style="margin-top:.6rem"></div><div class="row between" style="margin-top:.6rem"><button class="btn" id="prev" ' + (s.cur ? "" : "disabled") + '>← Previous</button><span class="tiny muted">← → to navigate · F to flag</span><button class="btn" id="next">' + (s.cur < s.qids.length - 1 ? "Next / skip →" : "Last question") + "</button></div></div>" +
         '<div><div class="card"><h3>Questions</h3><div class="qnav">' + s.qids.map(function (id, i) {
           var cls = i === s.cur ? " cur" : ""; if (answered(id)) cls += " ans"; if (s.flags[id]) cls += " flag";
@@ -155,6 +155,7 @@
         var un = s.qids.filter(function (id) { return !answered(id); }).length, fl = s.qids.filter(function (id) { return s.flags[id]; }).length;
         F.ui.confirm((un ? un + " unanswered. " : "") + (fl ? fl + " flagged. " : "") + "Submit now?", function () { submit(el); });
       };
+      var xa = el.querySelector("#expAll"); if (xa) xa.onclick = function () { F.store.save(); F.ASview.exportTest("quiz:" + s.id); };
       var fin = el.querySelector("#finish"); if (fin) fin.onclick = function () { submit(el); };
       tickClock();
     }
@@ -189,10 +190,10 @@
     var fb = !!FEEDBACK[s.mode], scores = [], byTopic = {}, pending = 0;
     s.qids.forEach(function (id) {
       var q = E.Q[id], r = s.resp[id] || {}, g;
-      if (fb) { g = s.checked[id] != null ? {score: s.checked[id]} : E.gradeQ(q, r); if (s.checked[id] == null && g.score != null && !g.self) { E.record(q, r, s.mode); s.checked[id] = g.score; } }
-      else { g = E.gradeQ(q, r); if (g.score != null && !(g.self && g.pending)) { if (!(q.parts.some(function (p) { return p.type === "written" || p.type === "code"; }))) E.record(q, r, s.mode); else if (!g.self) E.record(q, r, s.mode); } }
+      if (fb) { g = s.checked[id] != null ? {score: s.checked[id]} : E.gradeQ(q, r); if (s.checked[id] == null && g.score != null && !g.self && !g.review) { E.record(q, r, s.mode); s.checked[id] = g.score; } }
+      else { g = E.gradeQ(q, r); if (g.score != null && !g.review && !(g.self && g.pending)) { if (!(q.parts.some(function (p) { return p.type === "written" || p.type === "code"; }))) E.record(q, r, s.mode); else if (!g.self) E.record(q, r, s.mode); } }
       var sc = s.checked[id] != null ? s.checked[id] : g.score;
-      var needSelf = q.parts.some(function (p, i) { return (p.type === "written" && !(r[i] && r[i].selfSaved)) || (p.type === "code" && !(r[i] && (r[i].tests === true || r[i].selfSaved))); });
+      var needSelf = !!g.review || q.parts.some(function (p, i) { return (p.type === "written" && !(r[i] && r[i].selfSaved)) || (p.type === "code" && !(r[i] && (r[i].tests === true || r[i].selfSaved))); });
       if (needSelf && s.checked[id] == null) { pending++; sc = null; }
       var t = byTopic[q.topic] = byTopic[q.topic] || {n: 0, sum: 0, graded: 0};
       t.n++; if (sc != null) { t.sum += sc; t.graded++; scores.push(sc); }
@@ -209,7 +210,7 @@
     rec.qids.forEach(function (id) {
       var q = E.Q[id], r = rec.resp[id] || {}, g = E.gradeQ(q, r);
       var needSelf = q.parts.some(function (p, i) { return (p.type === "written" && !(r[i] && r[i].selfSaved)) || (p.type === "code" && !(r[i] && (r[i].tests === true || r[i].selfSaved))); });
-      var sc = rec.checked && rec.checked[id] != null ? rec.checked[id] : needSelf ? null : g.score;
+      var sc = rec.checked && rec.checked[id] != null ? rec.checked[id] : needSelf || g.review ? null : g.score;
       if (sc == null) pending++;
       var t = byTopic[q.topic] = byTopic[q.topic] || {n: 0, sum: 0, graded: 0}; t.n++; if (sc != null) { t.sum += sc; t.graded++; scores.push(sc); }
     });
@@ -221,22 +222,28 @@
     if (!rec.cheered && rec.score != null) { rec.cheered = true; F.store.save(); setTimeout(function () { if (rec.score >= 0.8) F.celebrate("Brilliant — " + Math.round(rec.score * 100) + "%! 🎉"); else F.ui.toast(rec.score >= 0.6 ? "Solid effort! Review the misses below and you’ll climb fast. 💪" : "Every question you got wrong is now in your Mistakes notebook — that’s how you improve. 🌱", "good"); }, 250); }
     var sub = rec.subject, mins = Math.round((rec.end - rec.start) / 60000);
     var h = '<div class="page-h"><div><h1>Results — ' + U.esc(rec.title) + '</h1><div class="muted small">' + MODES[rec.mode] + " · " + new Date(rec.end).toLocaleString() + " · " + mins + " min" + (rec.extended ? ' · <span class="warn">used +' + rec.extended + " min extension</span>" : "") + '</div></div><div class="row"><a class="btn" href="#/exams?subject=' + sub + '">Exam center</a><a class="btn primary" href="#/exams?start=weak&subject=' + sub + '">Practise mistakes</a></div></div>';
-    h += '<div class="grid g3"><div class="card"><div class="small muted">Score</div><div class="ring-score">' + (rec.score == null ? "—" : Math.round(rec.score * 100) + "%") + "</div>" + (rec.pending ? '<div class="notice small">' + rec.pending + " written/code answer" + (rec.pending > 1 ? "s" : "") + " still need your self-assessment below. Unassessed answers count as 0 in the score until then.</div>" : "") + (rec.mode === "diag" ? '<p class="small muted">Diagnostic = 1 question per topic. It points to where to start; it can’t prove mastery.</p>' : "") + "</div>" +
+    var at = sub === "stats" ? F.AS.build("quiz:" + rec.id) : null, as = at && at.sum, byT = {};
+    if (as) as.topics.forEach(function (t) { byT[t.topic] = t.acc; });
+    if (at) h += '<div id="asPanel"></div>';
+    h += '<div class="grid g3"><div class="card"><div class="small muted">Score</div><div class="ring-score">' + (as ? Math.round(as.low * 100) + "%" : rec.score == null ? "—" : Math.round(rec.score * 100) + "%") + "</div>" + (as && as.pending ? '<div class="notice info small">' + as.counts.review + " answer" + (as.counts.review > 1 ? "s are" : " is") + " still pending (possible score " + Math.round(as.low * 100) + "–" + Math.round(as.high * 100) + "%). Pending is not wrong: self-assess written answers below, or import an AI review.</div>" : "") + (rec.mode === "diag" ? '<p class="small muted">Diagnostic = 1 question per topic. It points to where to start; it can’t prove mastery.</p>' : "") + "</div>" +
       '<div class="card span2"><h3>By topic</h3><table class="tbl"><thead><tr><th>Topic</th><th>Questions</th><th>Score</th><th>Next step</th></tr></thead><tbody>' + Object.keys(rec.byTopic).map(function (t) {
-        var o = rec.byTopic[t], sc = o.graded ? o.sum / o.graded : null, lv = sc == null ? "" : sc < 0.6 ? "relearn" : sc < 0.8 ? "targeted" : sc < 0.9 ? "review" : "maintain";
+        var o = rec.byTopic[t], sc = as && t in byT ? byT[t] : o.graded ? o.sum / o.graded : null, lv = sc == null ? "" : sc < 0.6 ? "relearn" : sc < 0.8 ? "targeted" : sc < 0.9 ? "review" : "maintain";
         var lesson = F.statsLessons.filter(function (l) { return l.topics.indexOf(t) >= 0; })[0];
         return "<tr><td>" + U.esc(E.topicName(sub, t)) + "</td><td>" + o.n + '</td><td class="lv-' + lv + '">' + U.pct(sc) + "</td><td class=\"small\">" + (sc == null ? "self-assess" : sc < 0.8 ? (lesson ? '<a href="#/library?lesson=' + lesson.id + '">lesson</a> → ' : "") + '<a href="#/exams?start=learn&subject=' + sub + "&topic=" + t + '">practice</a>' : "keep reviewing") + "</td></tr>";
       }).join("") + "</tbody></table>" + (Object.keys(rec.byTopic).some(function (t) { return rec.byTopic[t].n < 5; }) ? '<p class="tiny muted">Topics with fewer than 5 answers overall are not classified as mastered.</p>' : "") + "</div></div>";
     h += '<div class="card" style="margin-top:.9rem"><div class="row between"><h2 style="margin:0">Review answers</h2><div class="row"><label class="chk small"><input type="checkbox" id="onlyWrong"> only incorrect / unassessed</label></div></div><div id="rv"></div></div>';
     el.innerHTML = h;
+    if (at) F.ASview.panel(el.querySelector("#asPanel"), "quiz:" + rec.id, {onChange: function () { results(el, rec); }});
+    var Q = {}; if (at) at.questions.forEach(function (x) { Q[x.id] = x; });
     function drawReview() {
       var only = el.querySelector("#onlyWrong").checked, host = el.querySelector("#rv"); host.innerHTML = "";
       rec.qids.forEach(function (id, i) {
         var q = E.Q[id], r = rec.resp[id] || {}, g = E.gradeQ(q, r), sc = rec.checked && rec.checked[id] != null ? rec.checked[id] : g.score;
         var needSelf = q.parts.some(function (p, k) { return (p.type === "written" && !(r[k] && r[k].selfSaved)) || (p.type === "code" && !(r[k] && (r[k].tests === true || r[k].selfSaved))); });
-        if (only && sc >= 0.999 && !needSelf) return;
+        var x = Q[id], stt = x ? x.status : null;
+        if (only && (x ? stt === "correct" : sc >= 0.999 && !needSelf)) return;
         var wrap = document.createElement("div"); wrap.style.marginTop = ".8rem";
-        wrap.innerHTML = '<div class="row between"><strong>' + (i + 1) + ". " + (needSelf ? '<span class="warn">needs self-assessment</span>' : sc >= 0.999 ? '<span class="good">✓ correct</span>' : sc > 0 ? '<span class="warn">partly correct (' + Math.round(sc * 100) + "%)</span>" : '<span class="bad">✗ incorrect</span>') + (rec.flags && rec.flags[id] ? " ⚑" : "") + "</strong>" + (needSelf ? '<button class="btn sm primary" data-ss="' + id + '">Save self-assessment</button>' : "") + "</div><div class=\"qh\"></div>";
+        wrap.innerHTML = '<div class="row between"><strong>' + (i + 1) + ". " + (x ? F.ASview.chip(stt) + (stt === "partial" || stt === "review" ? ' <span class="small muted">' + F.AS.pts(x.earned) + (x.pending ? "–" + F.AS.pts(x.earned + x.pending) : "") + " of " + x.points + " points</span>" : "") : needSelf ? '<span class="warn">needs self-assessment</span>' : sc >= 0.999 ? '<span class="good">✓ correct</span>' : sc > 0 ? '<span class="warn">partly correct (' + Math.round(sc * 100) + "%)</span>" : '<span class="bad">✗ incorrect</span>') + (rec.flags && rec.flags[id] ? " ⚑" : "") + "</strong>" + (needSelf ? '<button class="btn sm primary" data-ss="' + id + '">Save self-assessment</button>' : "") + "</div><div class=\"qh\"></div>" + (x ? x.parts.map(function (p) { return F.ASview.partAI(p); }).join("") : "");
         host.appendChild(wrap);
         F.C.question(wrap.querySelector(".qh"), q, {mode: "review", resp: r, allowSelf: needSelf, onChange: function () { F.store.saveSoon(); }});
         var ss = wrap.querySelector("[data-ss]");
