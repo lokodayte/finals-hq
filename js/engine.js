@@ -19,7 +19,7 @@
   /* grading spec of a numeric part (interval bounds are recognised from the prompt) */
   E.numSpec = function (p, q) {
     var f = {ans: p.answer, tol: p.tol || 0, count: p.tol === 0}, m = /(lower|upper) bound/i.exec(p.prompt || "");
-    if (/^\(?[a-z]?\)?\s*P\(|p-value|sample proportion/i.test(p.prompt || "")) f.prob = true;
+    if (p.prob || /^\(?[a-z]?\)?\s*P\(|p-value|sample proportion/i.test(p.prompt || "")) f.prob = true;
     if (m) f.bound = /lower/i.test(m[1]) ? "lo" : "hi";
     if (m && q) { var o = q.parts.filter(function (x) { return x !== p && x.type === "num" && /(lower|upper) bound/i.test(x.prompt || ""); })[0]; if (o) f.half = Math.abs(o.answer - p.answer) / 2; }
     return f;
