@@ -105,6 +105,6 @@ Tested with a local stand-in for Supabase: real PostgreSQL running this same `se
 
 ## 7. Publishing a change
 
-1. Change `fhq-v16` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
+1. Change `fhq-v17` to the next number in `index.html`, `sw.js` and `js/gym/runtime.js`. `update.test.js` checks `index.html` and `sw.js`.
 2. Run the tests.
 3. Merge into `main` and push. GitHub Pages publishes it in a minute or two. Saved work is not touched.

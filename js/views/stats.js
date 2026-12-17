@@ -1,6 +1,6 @@
 (function () {
   var F = FHQ, U = F.u, E = F.E, sm = F.sm;
-  var TABS = [["home", "My steps"], ["test", "Practice test"], ["results", "Results & AI"], ["mock", "Mock finals"], ["tools", "More"]];
+  var TABS = [["home", "My steps"], ["quick", "⚡ Quick review"], ["test", "Practice test"], ["results", "Results & AI"], ["mock", "Mock finals"], ["tools", "More"]];
   /* workbook pages that are not tabs of their own, and which tab they highlight */
   var SUB = {solve: "home", sessdone: "home", review: "tools", mreview: "mock", print: "mock", work: "tools", guide: "tools", ready: "tools", notebook: "tools", start: "tools", formulas: "tools", viz: "tools", tables: "tools", calc: "tools", overview: "tools"};
   F.views.stats = function (el, q) {
@@ -15,7 +15,7 @@
     }
     el.innerHTML = '<div class="page-h"><div><h1>' + F.ui.badge("stats") + " Statistics — MATH 130</h1><div class=\"muted small\">Final: Thu Dec 17, 8:00 AM (calendar). Hypothesis testing gets extra focus.</div></div></div>" + F.ui.tabs(TABS, SUB[tab] || tab, "#/stats") + '<div id="stBody"></div>';
     var b = el.querySelector("#stBody");
-    ({start: function (b) { F.startPage(b, "stats"); }, overview: overview, viz: viz, formulas: formulas, tables: tables, calc: calc})[tab](b, q);
+    ({quick: function (b) { F.QR.view(b); }, start: function (b) { F.startPage(b, "stats"); }, overview: overview, viz: viz, formulas: formulas, tables: tables, calc: calc})[tab](b, q);
   };
 
   function overview(b) {
